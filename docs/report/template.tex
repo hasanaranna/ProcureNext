@@ -1,0 +1,55 @@
+%======================================================================
+%  CSE 450 Capstone Project -- Report
+%  Department of Computer Science and Engineering, BUET
+%  Build:  latexmk -pdf template.tex   (or Overleaf, compiler: pdfLaTeX)
+%======================================================================
+\documentclass[12pt,a4paper,oneside]{report}
+\usepackage{cse-capstone}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,backgrounds,calc}
+
+% ---------------------------------------------------------------------
+\newcommand{\ProjectTitle}{ProcureNext: An Intelligent and Auditable E-Tendering Platform for Private-Sector Procurement in Bangladesh}
+\newcommand{\Session}{Session 2025--2026}
+\newcommand{\SubmissionDate}{29 September 2026}
+\newcommand{\Supervisors}{%
+  Khaled Mahmud Shahriar\\
+  Assistant Professor, Department of CSE, BUET\\[6pt]
+  Mohammad Sadat Hossain\\
+  Lecturer, Department of CSE, BUET}
+% ---------------------------------------------------------------------
+
+\setlength{\emergencystretch}{3em}
+\hypersetup{pdftitle={ProcureNext: An Intelligent and Auditable E-Tendering Platform}}
+
+\begin{document}
+
+\pagenumbering{gobble}
+\input{frontmatter/titlepage}
+\pagenumbering{roman}
+\input{frontmatter/declaration}
+\input{frontmatter/acknowledgement}
+\input{frontmatter/abstract}
+\tableofcontents
+\listoffigures
+\listoftables
+
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/problem}
+\input{chapters/research}
+\input{chapters/requirements}
+\input{chapters/design}
+\input{chapters/evaluation}
+\input{chapters/management_impact}
+\input{chapters/conclusion}
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{References}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\appendix
+\input{chapters/appendix}
+
+\end{document}

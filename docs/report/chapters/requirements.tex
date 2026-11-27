@@ -1,0 +1,231 @@
+% Chapter 3 -- Rubric: PO2 (2.1), PO3 (3.1, 3.2)
+\chapter{Requirements Analysis}
+\label{ch:requirements}
+
+\section{Project Objectives and Constraints}
+\label{sec:requirements}
+
+\subsection{Stakeholders}
+\Cref{tab:stakeholders} lists the stakeholders, what each expects, and where
+their expectations conflict. Resolving these conflicts drove several design
+decisions.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Stakeholders, expectations and conflicts}
+  \label{tab:stakeholders}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm} Y Y}
+    \toprule
+    Stakeholder & Expectations & Conflicts and resolution \\
+    \midrule
+    Buyer organisation (owner, procurement officers, finance, viewers) & Reach many qualified vendors; control who sees a tender; compare bids quickly; defensible award record & Wants to see everything about vendors, while vendors want their pricing hidden from rivals. \emph{Resolved:} bids are visible only to the buyer; competitors never see each other's bids. \\
+    Vendor organisation (incl.\ SMEs) & Discover relevant tenders; submit remotely and safely; fair, explainable evaluation; low cost to bid & Wants free access, but platform sustainability needs revenue. \emph{Resolved:} free browsing, with a small token cost only for bidding. \\
+    Organisation members & Clear role, limited but sufficient privileges & Owner wants control; members want autonomy. \emph{Resolved:} only the owner manages membership and assigns each member a role; for every tender, the owner decides which roles may open each submitted bid document. \\
+    Unregistered public & Read-only overview of active public tenders and platform information & Transparency vs.\ buyer confidentiality. \emph{Resolved:} public users see published tender notices, but tender documents, bids and bidder identities require login (FR-02). \\
+    Platform administrator & Verify KYC documents, set pricing, keep the platform trustworthy & Needs visibility for moderation, but must not alter history. \emph{Resolved:} admin actions are themselves audited in a hash chain. \\
+    Industry partner (AIS / AllTender.com) & A product aligned with real private tendering practice and commercially viable & Feature breadth vs.\ time-to-market. \emph{Resolved:} MoSCoW prioritisation (\Cref{tab:fr}). \\
+    Payment provider (SSLCommerz) & Server-side validated transactions & None; handled via a gateway abstraction. \\
+    Regulators (NBR, BTRC, courts) & Legitimate, KYC-verified businesses; admissible records; data protection & Strict KYC vs.\ SME onboarding friction. \emph{Resolved:} documents are uploaded once per organisation and reused for every bid. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Functional requirements}
+The functional requirements were consolidated on 24 February 2026 after the
+e-GP study and the mentor review. \Cref{tab:fr} summarises them with their
+MoSCoW priority~\cite{clegg1994moscow}; the full acceptance criteria are in
+\Cref{app:fr}.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{1.2cm} >{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}p{7.6cm} l}
+  \caption{Functional requirements (baseline of 24 February 2026)}\label{tab:fr}\\
+  \toprule
+  ID & Requirement & Summary & Pri. \\
+  \midrule
+  \endfirsthead
+  \toprule
+  ID & Requirement & Summary & Pri. \\
+  \midrule
+  \endhead
+  \multicolumn{4}{l}{\textit{Unregistered user (public)}}\\
+  FR-01 & General information & About, policies, legal, news, events, help pages without login & M \\
+  FR-02 & Browse public tenders & Summaries of active public tenders; details and files need login & M \\
+  FR-03 & Advanced semantic search & Semantic matching plus filters over active tenders & M \\
+  FR-04 & Registration & Master account holder with NID and organisation documents (trade licence, TIN, VAT); members join under the master account; buyer, seller or both & M \\
+  \multicolumn{4}{l}{\textit{Registered users (common)}}\\
+  FR-05 & Authentication & Login, logout, e-mail password reset, optional 2FA/OTP & M \\
+  FR-06 & Profile and affiliation & Owner invites members and assigns roles; join by organisation code & M \\
+  FR-07 & Messaging and notifications & Intra-company DMs and groups; tender-wise inter-company groups including both owners; event notifications & M \\
+  \multicolumn{4}{l}{\textit{Buyer}}\\
+  FR-08 & Tender creation and management & Create, edit, cancel, schedule, publish; budget, deadline, category, visibility, required documents, bid bond; single-item or packaged lots & M \\
+  FR-09 & Vendor recommendations & Ranked vendors with explanations & M \\
+  FR-10 & Bid comparison and evaluation & Side-by-side comparison of pricing and documents & M \\
+  FR-11 & Notice of award & Select a seller, issue NOA, seller accepts; losers refunded & M \\
+  FR-12 & Restricted invitations & Tenders visible only to enlisted vendors & S \\
+  FR-13 & Contract draft and completion & Contract recorded; physical signing confirmed in system & M \\
+  FR-14 & Seller performance reviews & Buyer reviews seller after completion & S \\
+  \multicolumn{4}{l}{\textit{Vendor}}\\
+  FR-15 & Tender feed & Personalised dashboard of relevant tenders & M \\
+  FR-16 & Bid submission & Technical/financial proposal, buyer-required documents, bid bond & M \\
+  FR-17 & Bid status and history & Submitted, under evaluation, awarded, rejected; timestamped & M \\
+  \multicolumn{4}{l}{\textit{Financial}}\\
+  FR-18 & Credit points & Purchase and manage tokens; balance and history & M \\
+  FR-19 & Bid-bond transactions & Hold and refund bid bonds & M \\
+  FR-20 & Publishing cost configuration & Global pricing with admin adjustments & M \\
+  \multicolumn{4}{l}{\textit{Administration}}\\
+  FR-21 & Admin dashboard & Verify documents, manage users, configure pricing & M \\
+  FR-22 & Audit trail & All critical actions logged, tamper-evident & M \\
+  FR-23 & Disputes & Dispute lifecycle & C \\
+  FR-24 & Reporting and analytics & Exportable reports & C \\
+  \multicolumn{4}{l}{\textit{External integrations}}\\
+  FR-25 & Payment gateway & At least one secure gateway & M \\
+  FR-26 & Identity verification APIs & Third-party NID/TIN verification & C \\
+  \bottomrule
+  \multicolumn{4}{l}{\footnotesize M = Must, S = Should, C = Could (marked ``not sure'' in the baseline).}
+\end{longtable}
+
+\subsection{Non-functional requirements}
+\Cref{tab:nfr} lists the nine non-functional requirements and the measurable
+target for each. They constrain how the functional requirements are delivered
+and are evaluated one by one in \Cref{sec:nfr-eval}.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Non-functional requirements and measurable targets}
+  \label{tab:nfr}
+  \begin{tabularx}{\textwidth}{l l Y}
+    \toprule
+    ID & Quality & Requirement / target \\
+    \midrule
+    NFR-1 & Security & Authenticated access for all non-public operations; passwords hashed with bcrypt; tokens in HttpOnly cookies; RBAC on every protected endpoint; protection against unauthorised modification. \\
+    NFR-2 & Confidentiality & Private messages encrypted at rest; bids and bid documents visible only to the submitting vendor and the tender's buyer; restricted tenders excluded from public listings and search. \\
+    NFR-3 & Auditability & Every state-changing request logged with actor, time, IP and before/after values; tampering detectable. \\
+    NFR-4 & Performance & Interactive pages and search respond well under 1\,s; long-running AI work never blocks a request thread (asynchronous jobs). \\
+    NFR-5 & Availability & Public portal available 24/7; component failures degrade gracefully (e.g.\ search falls back to full-text if the ML service is down). \\
+    NFR-6 & Scalability & Support growth in tenders and users; stateless API and ML containers scale horizontally. \\
+    NFR-7 & Usability & Simple navigation for non-technical users; responsive layout; consistent, accessible UI components. \\
+    NFR-8 & Maintainability & Modular code by domain; automated tests; CI on every change; reproducible containers. \\
+    NFR-9 & Privacy & Tender embeddings computed on our own infrastructure; minimal personal data; files kept in a private bucket and served only after an authorisation check or through expiring signed links. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Constraints}
+\begin{itemize}
+  \item \textbf{Time:} one academic session, from requirements in February 2026
+        to submission on 29 September 2026, with course work in parallel.
+  \item \textbf{Budget:} a student project with no funding. Production must fit
+        a single commodity node (about BDT 18{,}000 per month) with no GPU;
+        development must rely on free tiers and open-source software.
+  \item \textbf{Team:} five developers with differing prior experience; the
+        architecture must let them work in parallel with low coordination
+        cost.
+  \item \textbf{Data:} no public dataset of private tenders exists. Real e-GP
+        notices are used for parsing, and a curated benchmark is used for
+        retrieval (\Cref{sec:investigation}).
+  \item \textbf{Platform:} web-first (desktop and mobile browsers); Linux
+        servers; English-language documents.
+  \item \textbf{Regulatory:} KYC documents required by Bangladeshi commercial
+        practice; binding contracts signed physically.
+\end{itemize}
+
+\section{Regulatory Requirements and Standards}
+\label{sec:standards}
+
+\Cref{tab:standards} lists the regulations, standards and codes of practice
+that apply, why each applies, and how the design complies.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}p{6.6cm}}
+  \caption{Regulatory requirements and standards}\label{tab:standards}\\
+  \toprule
+  Regulation / standard & Why it applies & How the design complies \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Regulation / standard & Why it applies & How the design complies \\
+  \midrule
+  \endhead
+  Public Procurement Act 2006 and Rules 2008~\cite{ppa2006,ppr2008} & Not binding on private buyers, but the accepted national model of fair tendering & Adopted its concepts and vocabulary: procurement nature and method (OTM, RFQ, RFP, \ldots), tender security, eligibility of tenderer, opening after closing, awarded-contract record, debarment-style reputation. \\
+  UNCITRAL Model Law on Public Procurement~\cite{uncitral2011} & International principles of transparency and equal treatment & Equal access to public tenders, recorded process, no bid visible to competitors. \\
+  ICT Act 2006 (amended 2013)~\cite{ictact2006} & Legal recognition of electronic records; offences of unauthorised access & Electronic audit records with integrity proofs; access control and logging. \\
+  Contract Act 1872 & Formation of binding contracts & Platform records award and contract confirmation; signature happens physically (FR-13). \\
+  VAT and SD Act 2012; Income Tax law; trade-licence rules & Legitimacy of businesses & KYC documents (trade licence, TIN, VAT/BIN) required from the master account and verified by an administrator before trading. \\
+  Cyber Security Act 2023 and data-protection principles~\cite{gdpr2016} & Protection of personal data (NID, phone, e-mail) & Data minimisation, authorised access to documents, encrypted messages, no sale or sharing of data; GDPR principles used as the benchmark in the absence of a comprehensive enacted Bangladeshi data-protection statute. \\
+  OWASP Top 10 (2021) and ASVS~\cite{owasp2021,owaspasvs} & Web-application security baseline & Parameterised SQL (asyncpg) against injection (A03); bcrypt and JWT expiry against broken authentication (A07); authentication on every non-public endpoint, organisation-scoped queries and owner-only management actions against broken access control (A01); secrets in environment files, never committed (A05); audit logging (A09). \\
+  NIST SP 800-63B~\cite{nist80063b} & Password and authenticator management & bcrypt hashing with per-password salt; single-use, 30-minute password-reset tokens from a CSPRNG; generic response to avoid account enumeration. \\
+  NIST SP 800-38D / FIPS 180-4~\cite{nist80038d,fips1804} & Authenticated encryption; secure hashing & AES-256-GCM for stored messages; SHA-256 for audit hash chains and Merkle roots. \\
+  RFC 7519 (JWT)~\cite{rfc7519} & Token-based session format & Signed access tokens (60\,min) and refresh tokens (7\,days) in HttpOnly cookies. \\
+  PCI DSS scope minimisation~\cite{pcidss} & Card payments & No card data touches our servers; payments go through a hosted gateway with server-side validation. \\
+  WCAG 2.1 AA~\cite{wcag21} & Accessibility of the web UI & Semantic HTML, keyboard-operable components, sufficient contrast in the enterprise theme, text labels for icons (\Cref{sec:equity}). \\
+  ISO/IEC 25010~\cite{iso25010} & Software product quality model & NFRs in \Cref{tab:nfr} organised along its characteristics (security, performance efficiency, reliability, usability, maintainability). \\
+  ISO/IEC 27001:2022~\cite{iso27001} & Information-security controls & Informed our controls on access control, logging, cryptography and secure development; formal certification is out of scope. \\
+  ACM / IEEE / IEB codes of ethics~\cite{acm2018code,ieee_code} & Professional conduct & See \Cref{sec:codes}. \\
+  \bottomrule
+\end{longtable}
+
+\section{Formulation of Solutions}
+\label{sec:alternatives}
+
+We formulated three genuinely different solutions that could each meet most of
+the requirements.
+
+\paragraph{Solution A: Customise an existing ERP/e-sourcing product.} Extend an
+open-source ERP (e.g.\ Odoo's purchase and tender modules) with a public portal,
+multi-company access and keyword search. This is quick to demonstrate and inherits
+accounting features. But the ERP's data model is single-enterprise, so turning it
+into a two-sided marketplace with cross-organisation visibility rules fights the
+framework; semantic search and ML must be bolted on; and customisation is locked
+to the vendor's upgrade cycle.
+
+\paragraph{Solution B: Cloud-native microservices with managed AI services.}
+Separate services for auth, tenders, bids, payments, messaging and search;
+Kafka for events; a managed vector database (Pinecone/Milvus); hosted embedding
+and LLM APIs for all intelligence; Kubernetes for orchestration. This is the most
+independently scalable option. It is, however, operationally heavy for a
+five-person team; it requires distributed transactions (sagas) for flows such as
+``accept bid $\Rightarrow$ reject others $\Rightarrow$ create award $\Rightarrow$ debit
+tokens''; it sends all tender text to third parties; and it has a recurring cost
+far above the budget.
+
+\paragraph{Solution C: Modular monolith with a separate stateless ML service
+(selected).} A FastAPI application organised into domain modules sharing one
+PostgreSQL database; pgvector and PostgreSQL full-text search in the same
+database; a separate, stateless Python ML service for PDF parsing, embeddings and
+bid scoring; Celery with Redis for asynchronous jobs; a Next.js front end; all in
+Docker. Cross-module workflows are single ACID transactions. The ML service scales
+independently and can be moved to a GPU host later without touching business
+logic. Embeddings are computed locally; an external LLM is used only where it adds
+clear value, with a deterministic fallback.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Weighted evaluation of candidate solutions (scores 1--5)}
+  \label{tab:decision}
+  \begin{tabularx}{\textwidth}{Y c c c c}
+    \toprule
+    Criterion (source) & Weight & A: ERP & B: Microservices & C: Modular monolith \\
+    \midrule
+    Fit to two-sided marketplace (FR-02, 12, 15) & 0.20 & 2 & 5 & 5 \\
+    Transactional integrity (G2, G3) & 0.15 & 4 & 2 & 5 \\
+    Semantic search and ML integration (FR-03, 09, 10) & 0.15 & 2 & 5 & 4 \\
+    Data privacy (NFR-9) & 0.10 & 4 & 2 & 4 \\
+    Operating cost within budget & 0.15 & 3 & 1 & 5 \\
+    Delivery risk for a 5-person team & 0.15 & 3 & 1 & 4 \\
+    Future scalability (NFR-6) & 0.10 & 2 & 5 & 4 \\
+    \midrule
+    \textbf{Weighted total} & 1.00 & 2.80 & 3.05 & \textbf{4.50} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Conclusion.} Solution C scores highest (\Cref{tab:decision}). It
+gives up only a small amount of theoretical scalability relative to B, and
+even that is recovered by the independent ML service and stateless containers.
+Solution B's advantages matter only at a scale that the budget cannot yet pay
+for, and Solution A cannot naturally express the marketplace. Within C, the same
+method selected (i) PostgreSQL + pgvector over a dedicated vector database,
+which removes a second datastore at no measurable latency cost at our scale
+(\Cref{sec:investigation}); and (ii) hybrid RRF search over pure lexical or pure
+dense search (\Cref{sec:literature}).

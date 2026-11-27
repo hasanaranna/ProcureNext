@@ -1,0 +1,246 @@
+% Chapter 2 -- Rubric: PO1 (1.1), PO2 (research literature), feeds PO3 and PO11
+\chapter{Preliminary Research}
+\label{ch:research}
+
+\section{Literature Review}
+\label{sec:literature}
+
+The literature relevant to ProcureNext falls into five threads: the economics of
+e-procurement, text retrieval, document understanding and evaluation with
+language models, explainable recommendation, and secure, auditable
+transaction systems.
+
+\subsection{E-procurement and its outcomes}
+Studies of public e-procurement consistently find that moving tendering online
+widens participation and reduces collusion. Lewis-Faupel et al.\ studied
+e-procurement roll-outs in India and Indonesia and found that it improved the
+quality of public works and increased the share of contracts won by firms from
+outside the region~\cite{lewis2016eproc}. Neupane et al.\ identify transparency,
+monitoring and reduced personal contact between bidders and officials as the
+mechanisms through which e-procurement lowers corruption~\cite{neupane2014corruption}.
+Vaidya et al.\ list the critical success factors as end-user uptake, supplier
+adoption, business-process re-engineering and security~\cite{vaidya2006csf}.
+UNCITRAL's Model Law codifies the same principles of open notice, equal treatment
+and a recorded process~\cite{uncitral2011}. What this literature establishes is
+that \emph{digital submission and a verifiable record} are the key
+interventions. What it leaves open is private-sector adoption, where no
+regulator mandates the platform, so the platform must earn adoption through
+convenience and intelligence rather than law. This motivates the ``intelligent
+assistance'' objective (O4).
+
+\subsection{Lexical, dense and hybrid retrieval}
+Classical retrieval ranks documents by term statistics. BM25 and its relatives
+remain strong baselines~\cite{robertson2009bm25}, and PostgreSQL's
+\texttt{ts\_rank\_cd} applies the same principle over stemmed lexemes. Their
+known weakness is \emph{vocabulary mismatch}: a vendor searching for ``cellular
+handsets'' will not find a tender for ``smartphones''. Dense retrieval instead
+maps queries and documents into a shared embedding space.
+Sentence-BERT~\cite{reimers2019sbert} made this practical for sentence-level
+semantic similarity, and dense passage retrieval~\cite{karpukhin2020dpr}
+showed it can beat BM25 on open-domain QA. MiniLM distils large transformers
+into small, fast students~\cite{wang2020minilm}; the resulting
+\texttt{all-MiniLM-L6-v2} produces 384-dimensional vectors on a CPU in
+milliseconds and scores competitively on the MTEB
+benchmark~\cite{muennighoff2023mteb}. Approximate nearest-neighbour search with
+HNSW graphs~\cite{malkov2018hnsw}, as implemented in
+pgvector~\cite{pgvector}, makes vector search scale inside a relational
+database. Dense retrievers, however, can miss exact identifiers and rare terms
+that lexical search handles well. Reciprocal Rank Fusion
+(RRF)~\cite{cormack2009rrf} combines ranked lists by position alone, which
+avoids calibrating incomparable score scales, and routinely outperforms either
+component. \emph{Gap:} this literature evaluates on web and QA corpora. We found no
+evaluation on short, domain-specific procurement notices, which is what
+\Cref{sec:investigation} provides.
+
+\subsection{Document understanding and LLM-assisted evaluation}
+Procurement is document-heavy. Layout-agnostic PDF text extraction followed by
+rule-based field extraction is precise for fixed templates but brittle.
+Large language models (LLMs) with structured-output constraints generalise
+across layouts. Retrieval-augmented generation grounds them in source
+text~\cite{lewis2020rag}. Using an LLM as a \emph{judge} of free-text quality
+correlates well with human ratings but shows position and verbosity
+biases~\cite{zheng2023judge}. The literature therefore supports LLMs as
+\emph{assistants} whose outputs are persisted, explained, and overridable, not
+as decision makers. This supports our design of a hybrid pipeline (a deterministic
+parser as a fallback to the LLM, and LLM rubric scores as one weighted component
+of the evaluation, with a \textit{needs\_review} state).
+
+\subsection{Explainable recommendation}
+Trust in automated recommendations depends on users understanding
+them~\cite{doshivelez2017interpretability}. In a procurement setting an
+unexplained ``top vendor'' list would also raise fairness concerns. Simple
+additive models whose per-factor contributions are shown to the user are a
+recognised interpretable alternative to black-box rankers, and this is the
+approach ProcureNext takes for vendor recommendations (\Cref{sec:detailed-design}).
+
+\subsection{Secure, auditable transaction systems}
+Role-based access control (RBAC) is the standard model for enterprise
+authorisation~\cite{sandhu1996rbac,ferraiolo2001nist}. For accountability,
+Haber and Stornetta showed how chaining hashes timestamps documents so that
+back-dating is detectable~\cite{haber1991timestamp}. Schneier and Kelsey applied
+hash chains to audit logs~\cite{schneier1999audit}, and Crosby and Wallach used
+Merkle trees for efficient tamper-evident logging~\cite{crosby2009tamper}.
+Authenticated encryption with AES-GCM~\cite{nist80038d} provides both
+confidentiality and integrity for stored messages. These are mature techniques,
+but they are rarely combined in tendering systems, where audit trails are
+usually plain database tables that an administrator can edit.
+
+\subsection*{Synthesis}
+The literature establishes that (i) digital submission and a verifiable record
+drive the benefits of e-procurement; (ii) hybrid lexical-plus-dense retrieval
+with rank fusion is the most robust search design; (iii) LLMs are useful but
+must stay subordinate to human judgement; and (iv) hash chains and Merkle
+trees give practical tamper evidence. It leaves open how to integrate these into
+a single affordable system for private-sector tendering in an emerging market,
+and how the retrieval methods perform on procurement text. ProcureNext
+addresses both.
+
+\section{Existing Solutions and Technologies}
+\label{sec:related}
+
+\paragraph{Bangladesh e-GP (\texttt{eprocure.gov.bd}).} The national system,
+developed under the World Bank--supported Public Procurement Reform Project and
+run by BPPA, covers e-tendering and e-contract management~\cite{egp_portal}.
+We made a structured study of its public, unregistered-user surface, and this
+became the basis of our requirements. It offers general information pages;
+live e-tenders with full notices (procuring entity, method such as OTM or RFQ,
+eligibility, key dates, tender security, lot details); Annual Procurement Plans
+filterable by ministry, district and budget type; awarded contracts; a
+debarred-tenderer list; registration and coverage statistics; and advanced
+search by ministry, procurement nature, method, ID and date ranges.
+\emph{Strengths:} strong transparency, a complete audit trail, national scale,
+and legal standing. \emph{Limitations for private use:} it is closed to private
+buyers; workflows are fixed by regulation, with no buyer-controlled visibility
+or negotiation; search is keyword and filter based with no semantic matching;
+there is no vendor recommendation; communication is formal and limited; and
+the user interface is dense and form-heavy.
+
+\paragraph{Private tender aggregators.} \texttt{bdtender.com},
+\texttt{tenderbazar.com} and AllTender.com (our industry partner's product)
+collect public and private tender notices, largely from newspapers, and sell
+subscription access to vendors. \texttt{tendersinfo.com} does the same
+internationally~\cite{bdtender,tenderbazar,alltender,tendersinfo}.
+\emph{Strengths:} broad coverage and familiarity to vendors.
+\emph{Limitations:} they are notice boards. Vendors still buy documents and
+submit physically, buyers get no evaluation or audit support, and discovery is
+by exact keyword.
+
+\paragraph{ERP and global e-sourcing suites.} SAP Ariba, Oracle Procurement
+Cloud and the purchase/tender modules of open-source ERPs such as Odoo support
+RFQs inside one company's supply chain. \emph{Strengths:} deep integration with
+inventory and accounts. \emph{Limitations:} licensing and implementation costs
+beyond most Bangladeshi SMEs; they are not marketplaces, so they cannot help a
+buyer reach unknown vendors; and they are not adapted to local documents
+(trade licence, TIN, VAT/BIN, bid security conventions).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Comparison of existing solutions with ProcureNext}
+  \label{tab:comparison}
+  \begin{tabularx}{\textwidth}{l YYYY}
+    \toprule
+    Aspect & e-GP (public) & Private aggregators & ERP / e-sourcing & \textbf{ProcureNext} \\
+    \midrule
+    Target & Government & Private vendors & Single enterprise & \textbf{Private buyers and vendors} \\
+    Online bid submission & Yes & No & Internal only & \textbf{Yes, with documents} \\
+    Buyer-controlled access & No & n/a & n/a & \textbf{Role-scoped bid documents; enlisted vendors} \\
+    Search & Keyword + filters & Keyword & Keyword & \textbf{Hybrid semantic (RRF)} \\
+    PDF notice import & No & No & No & \textbf{Yes (LLM + rule parser)} \\
+    Vendor recommendation & None & None & None & \textbf{Explainable 4-factor design} \\
+    Bid evaluation support & Committee matrix & None & Manual & \textbf{Side-by-side + AI scoring} \\
+    Messaging & Formal, limited & E-mail/phone & Internal & \textbf{Encrypted tender chats} \\
+    Audit trail & Strong & None & Varies & \textbf{Hash-chained, verifiable} \\
+    Reputation & Debarment list & None & None & \textbf{Mutual buyer--seller reviews} \\
+    Revenue model & Fees & Subscription & Licence & \textbf{Usage-based tokens} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Gap addressed.} As \Cref{tab:comparison} shows, no existing product
+combines e-GP-grade transaction integrity (online submission and an audit trail)
+with private-sector flexibility (buyer-controlled visibility, organisations
+with internal roles, messaging) and modern intelligence (semantic search, PDF
+import, explainable evaluation). ProcureNext is designed to fill that gap. Its
+integration of e-GP-format PDF import also means that buyers can bring notices
+already written in the national format onto the platform in one step.
+
+\paragraph{Candidate technologies.} The technology options examined were
+Node.js/Express, Django and FastAPI for the back end; Next.js and Vue/Nuxt for
+the front end; PostgreSQL with pgvector, Elasticsearch/OpenSearch, and
+dedicated vector databases (Pinecone, Milvus, Weaviate) for search;
+sentence-transformer models and hosted embedding APIs for semantic
+representation; Celery/Redis, RabbitMQ and Kafka for background work; and
+SSLCommerz as the dominant Bangladeshi payment gateway. They are compared in
+\Cref{sec:alternatives,sec:tools}.
+
+\section{Market and User Research}
+\label{sec:market}
+
+\paragraph{Market signals.} The e-GP figures show that Bangladeshi firms are ready
+to tender digitally. More than 143{,}000 registered tenderers use it, the count
+grew by 19\% in the year to November 2025, and monthly volume peaked at 20{,}000
+tenders~\cite{tbs2025egp}. Many of these same firms also sell to private buyers,
+but through the manual channel described in \Cref{sec:background}. The
+existence of several paid aggregators (\Cref{sec:related}) shows that vendors
+already pay for private-tender \emph{information}. ProcureNext extends the value
+offered from information to transaction.
+
+\paragraph{Target users.} Primary buyers are mid-to-large private organisations
+with recurring formal purchasing: manufacturers (RMG, pharmaceuticals, FMCG),
+real-estate and construction firms, private hospitals and universities, and
+NGOs with donor-mandated competitive procurement. Primary vendors are suppliers
+and contractors, including SMEs outside Dhaka, who most benefit from remote
+submission.
+
+\paragraph{User research conducted.} Requirement engineering took place during
+February 2026. (1) We analysed e-GP feature by feature (\Cref{sec:related}) to
+identify what private users would expect by analogy. (2) We reviewed the private
+aggregators. (3) We prepared research questions and a focus-group protocol, and
+reviewed our draft requirements with the industry mentor from Advanced
+Information Systems. This review produced several concrete requirements: the
+organisation-centric account model with a master account holder (FR-04, FR-06);
+buyer-defined required-document lists; enlisted-vendor (restricted) tenders
+(FR-12); the rule that inter-company chats include each company's owner (FR-07);
+and physical contract signing with in-system confirmation (FR-13). The
+requirement set was iterated and frozen on 24 February 2026
+(\Cref{sec:requirements}).
+
+\section{Feasibility Study}
+\label{sec:feasibility}
+
+\paragraph{Technical.} Every core capability maps onto mature open-source
+technology: FastAPI and asyncpg for an asynchronous API; PostgreSQL for ACID
+transactions, full-text search (GIN indexes) and vectors (pgvector);
+\texttt{all-MiniLM-L6-v2} for CPU-only embeddings; Celery/Redis for background
+work; and Next.js for the UI. The riskiest element, CPU-only semantic
+processing, was de-risked early. Our planning estimate was about 0.2\,s to
+embed a page on a 4-core CPU. Measured embedding cost in the final system is
+7\,ms for a title and 28\,ms for a two-thousand-character description
+(\Cref{sec:investigation}).
+
+\paragraph{Economic.} The inception-phase infrastructure plan, priced from the
+Bangladesh Data Center Company Limited (BDCCL) catalogue, sized a production
+node for 1{,}000 users at 4 OCPU, 16\,GB RAM, 40\,GB block and 50\,GB object
+storage, at \textbf{BDT 18{,}288 per month}. Avoiding a GPU instance
+(roughly BDT 255{,}000 per month) was decisive; it is possible because the
+embedding model runs on CPU. Storage sizing: at an average of 2\,MB per
+PDF, 50\,GB holds about 25{,}600 documents, enough for 1{,}000 users uploading 25
+documents each. \Cref{sec:economics} shows that the token model can
+cover this cost.
+
+\paragraph{Operational.} Buyers and vendors already use e-GP and web portals,
+so the interaction model is familiar. Organisation owners manage their own
+members, which keeps administrator workload limited to KYC verification and
+pricing.
+
+\paragraph{Legal.} Private procurement is governed by contract law rather than
+the PPA, which gives the freedom to offer flexible workflows. Electronic
+records are admissible under the ICT Act 2006~\cite{ictact2006}. Keeping the
+binding contract signature offline avoids depending on the still-evolving
+digital-signature infrastructure.
+
+\paragraph{Schedule.} With five members over roughly eight months, and with
+modules that could be developed in parallel behind a shared schema, the scope
+of \Cref{sec:objectives} was judged achievable. \Cref{sec:plan} reports the
+actual schedule.

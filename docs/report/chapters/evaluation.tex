@@ -1,0 +1,494 @@
+% Chapter 5 -- Rubric: PO4 (4.1)
+\chapter{Investigation and Evaluation}
+\label{ch:evaluation}
+
+\section{Experimental Investigation}
+\label{sec:investigation}
+
+The intelligent components carry the project's main technical claims, so we
+tested them experimentally on the implemented code. Every experiment called the
+production modules directly (\texttt{ml/src/tender\_parser.py},
+\texttt{ml/src/bid\_evaluator.py}), and the search experiment reproduced the
+exact SQL of \texttt{search/service.py} on a local PostgreSQL~16 + pgvector
+test instance (the schema test instance of \Cref{sec:data-model}; production uses
+PostgreSQL~17). All timings were measured on a 16-thread x86-64 laptop CPU with no
+GPU, which is a conservative stand-in for the 4-OCPU production target on a
+per-core basis.
+
+\paragraph{Research questions.}
+\begin{description}
+  \item[RQ1] Can structured tender fields be extracted reliably from real
+             Bangladeshi e-GP notice PDFs without human input?
+  \item[RQ2] Does hybrid (lexical + semantic) search retrieve relevant tenders
+             better than keyword search, especially when the vendor's wording
+             differs from the buyer's?
+  \item[RQ3] Does the similarity ceiling suppress irrelevant results for
+             off-topic queries?
+  \item[RQ4] Is CPU-only embedding fast enough for interactive use?
+  \item[RQ5] Does the financial scoring behave as designed, including
+             outlier flagging at small sample sizes?
+\end{description}
+
+\subsection{E1: Tender-notice parsing (RQ1)}
+\textbf{Data.} Three real tender notices downloaded from \texttt{eprocure.gov.bd}:
+(1) finishing works for a 20-storey barrack building, PWD Mirpur (Works, 3
+pages); (2) repair of the water-supply system of the 250-bed General Hospital,
+Kushtia (Works, 3 pages); (3) supply of stone chips, sand and bitumen for road
+repair, DSCC (Goods, 2 pages).
+\textbf{Method.} We ran the deterministic rule-based parser, the path that
+always runs and serves as the fallback for the LLM path, on each PDF and
+compared ten fields per notice against values read manually from the PDF.
+\textbf{Metric.} A field counts as correct only on an exact match of the value
+(dates to the minute).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{E1: field extraction from real e-GP notices (deterministic parser)}
+  \label{tab:parse}
+  \begin{tabularx}{\textwidth}{Y c c c}
+    \toprule
+    Field & Notice 1 & Notice 2 & Notice 3 \\
+    \midrule
+    Procurement nature (Works/Goods) & \checkmark & \checkmark & \checkmark \\
+    Procurement method (Open Tendering Method) & \checkmark & \checkmark & \checkmark \\
+    Title (package description, multi-line) & \checkmark & \checkmark & \checkmark \\
+    Category (long, multi-line list) & \checkmark & \checkmark & \checkmark \\
+    Eligibility of tenderer & \checkmark & \checkmark & \checkmark \\
+    Publication date/time & \checkmark & \checkmark & \checkmark \\
+    Closing date/time & \checkmark & \checkmark & \checkmark \\
+    Pre-tender meeting date/time & \checkmark & \checkmark & \checkmark \\
+    Opening date/time & \checkmark & \checkmark & \checkmark \\
+    Tender security amount (in lot table) & -- & -- & -- \\
+    \midrule
+    \textbf{Correct fields} & 9/10 & 9/10 & 9/10 \\
+    Text extraction time (ms) & 118 & 121 & 99 \\
+    Field parsing time (ms) & 14 & 0.3 & 0.3 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\textbf{Result.} 27 of 30 fields (90\%) were extracted exactly, in about
+0.1\,s per notice (\Cref{tab:parse}). The multi-line fields, which are the
+tedious ones for a buyer to retype (titles, the category list of about 30
+entries, and eligibility clauses), were all correct. All twelve dates were exact
+to the minute, even though e-GP places them in a two-column layout. The only
+miss was the tender-security amount, which e-GP puts inside the lot table rather
+than on a labelled line. In production this field comes from the LLM path and is
+shown for the buyer to confirm, so the system does not rely on the fallback for
+it. \textbf{Conclusion:} a buyer can bring an existing e-GP notice onto
+ProcureNext with nine of its ten key fields pre-filled, and none of them needs
+retyping.
+
+\subsection{E2: Hybrid semantic search vs.\ keyword search (RQ2)}
+\textbf{Data.} No public relevance-labelled corpus of Bangladeshi tenders
+exists, so we built a benchmark. It contains 48 tender notices in the style of
+private and e-GP tenders across 12 domains (IT, construction, energy, health,
+facilities, transport, agriculture, textiles, services), and 25 queries with
+relevance judgements made before running any system. Ten queries are
+\emph{lexical}, meaning they share key words with the relevant tender (e.g.\
+``security guard services''). Fifteen are \emph{paraphrases} that use a
+vendor's natural wording (e.g.\ ``cellular handsets for sales staff'' for
+tenders on smartphones and feature phones; ``rods for reinforced concrete'' for
+MS deformed bars; ``photovoltaic panels'' for a rooftop solar system).
+\textbf{Systems compared.} (a) \emph{Keyword}, the platform's lexical arm alone
+(PostgreSQL \texttt{plainto\_tsquery} + \texttt{ts\_rank\_cd} on the weighted
+tsvector), which represents the search that e-GP and the private aggregators
+offer; (b) \emph{Semantic}, the MiniLM + pgvector arm alone with the $0.8$
+ceiling; (c) \emph{Hybrid}, the deployed RRF fusion (\Cref{eq:rrf}).
+\textbf{Metrics.} Hit@5, Recall@5, mean reciprocal rank (MRR), and the number of
+queries returning no results at all.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{E2: retrieval quality on the 25-query benchmark}
+  \label{tab:search}
+  \begin{tabular}{l l c c c c}
+    \toprule
+    Query set & System & Hit@5 & Recall@5 & MRR & Zero-result queries \\
+    \midrule
+    Lexical (10)    & Keyword  & 0.80 & 0.75 & 0.80 & 2 \\
+                    & Semantic & 1.00 & 1.00 & 0.93 & 0 \\
+                    & \textbf{Hybrid} & \textbf{1.00} & \textbf{1.00} & \textbf{1.00} & \textbf{0} \\
+    \midrule
+    Paraphrase (15) & Keyword  & 0.33 & 0.33 & 0.33 & 10 \\
+                    & Semantic & 1.00 & 1.00 & 1.00 & 0 \\
+                    & \textbf{Hybrid} & \textbf{1.00} & \textbf{1.00} & \textbf{1.00} & \textbf{0} \\
+    \midrule
+    All (25)        & Keyword  & 0.52 & 0.50 & 0.52 & 12 \\
+                    & Semantic & 1.00 & 1.00 & 0.97 & 0 \\
+                    & \textbf{Hybrid} & \textbf{1.00} & \textbf{1.00} & \textbf{1.00} & \textbf{0} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\sffamily\small, scale=0.9]
+\def\bw{0.55}
+\foreach \y/\lab in {0/Lexical queries, 2.6/Paraphrase queries, 5.2/All queries}{
+  \node[anchor=east, align=right] at (-0.2,{-\y-0.9}) {\lab};
+}
+% Lexical: 0.80 1.00 1.00 ; Para: 0.33 1.00 1.00 ; All: 0.52 0.97 1.00  (MRR)
+\foreach \y/\k/\s/\h in {0/0.80/0.93/1.00, 2.6/0.33/1.00/1.00, 5.2/0.52/0.97/1.00}{
+  \fill[gray!45] (0,{-\y}) rectangle ({8*\k},{-\y-\bw});
+  \node[anchor=west, font=\sffamily\scriptsize] at ({8*\k+0.05},{-\y-\bw/2}) {\k};
+  \fill[blue!35] (0,{-\y-\bw-0.05}) rectangle ({8*\s},{-\y-2*\bw-0.05});
+  \node[anchor=west, font=\sffamily\scriptsize] at ({8*\s+0.05},{-\y-1.5*\bw-0.05}) {\s};
+  \fill[blue!75!black] (0,{-\y-2*\bw-0.1}) rectangle ({8*\h},{-\y-3*\bw-0.1});
+  \node[anchor=west, font=\sffamily\scriptsize] at ({8*\h+0.05},{-\y-2.5*\bw-0.1}) {\h};
+}
+\draw (0,0.2) -- (0,-7.1);
+\draw (0,-7.1) -- (8,-7.1);
+\foreach \x in {0,0.25,0.5,0.75,1}{\draw (8*\x,-7.1) -- (8*\x,-7.2) node[below, font=\sffamily\scriptsize] {\x};}
+\node at (4,-8.05) {Mean reciprocal rank (MRR)};
+\fill[gray!45] (9.2,-1) rectangle (9.6,-1.3); \node[anchor=west] at (9.7,-1.15) {Keyword};
+\fill[blue!35] (9.2,-1.6) rectangle (9.6,-1.9); \node[anchor=west] at (9.7,-1.75) {Semantic};
+\fill[blue!75!black] (9.2,-2.2) rectangle (9.6,-2.5); \node[anchor=west] at (9.7,-2.35) {Hybrid (deployed)};
+\end{tikzpicture}
+\caption{E2: MRR by system and query type}
+\label{fig:mrr}
+\end{figure}
+
+\textbf{Result.} Keyword search, the approach used by existing portals, returned
+\emph{nothing at all} for 12 of the 25 queries, including 10 of the 15
+paraphrases. Its failures are exactly the vocabulary mismatches that cost vendors
+opportunities in practice: ``cellular handsets'' vs.\ ``smartphones'', ``rods''
+vs.\ ``deformed bars'', ``asphalt'' vs.\ ``bitumen'', ``rice seed'' vs.\
+``paddy seeds''. The implicit AND of \texttt{plainto\_tsquery} also made it fail
+two lexical queries (``water supply pipeline \emph{repair}'' and ``medical
+equipment \emph{for ICU}'') because one query word was absent from the tender.
+Hybrid search found a relevant tender in the top five for every query and ranked
+one \emph{first} every time (MRR 1.00 vs.\ 0.52, \Cref{tab:search,fig:mrr}).
+Fusion also improves on semantic search alone: for ``stationery items'' the
+vector arm ranked two loosely related tenders above the exact match (MRR 0.33),
+and RRF restored the exact match to rank 1 because the lexical arm agreed. This
+is the complementarity reported in the literature~\cite{cormack2009rrf},
+confirmed here on procurement text.
+
+\textbf{Threats to validity.} The corpus is small and team-curated, so absolute
+numbers will be lower on a large, noisy production corpus. The
+\emph{relative} result is robust, however: keyword search cannot match a synonym
+it has never seen, whatever the corpus size.
+
+\subsection{E3: Similarity ceiling for off-topic queries (RQ3)}
+Five queries unrelated to procurement were run against the same 48 tenders.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{E3: semantic matches returned for off-topic queries (ceiling $\delta<0.8$)}
+  \label{tab:threshold}
+  \begin{tabular}{l c c c}
+    \toprule
+    Query & Nearest distance & Results with ceiling & Results without ceiling \\
+    \midrule
+    football match tickets         & 0.690 & 1 & 48 \\
+    birthday cake recipe           & 0.801 & 0 & 48 \\
+    quantum chromodynamics lecture & 0.918 & 0 & 48 \\
+    guitar lessons                 & 0.768 & 2 & 48 \\
+    holiday in Maldives            & 0.749 & 1 & 48 \\
+    \midrule
+    \textbf{Total} & & \textbf{4} & \textbf{240} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Result.} The ceiling cut irrelevant semantic results from 240 to 4 (a
+98\% reduction, \Cref{tab:threshold}), while all 25 benchmark queries in E2
+kept their relevant results. The design refinement is therefore justified.
+
+\subsection{E4: Latency on CPU (RQ4)}
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{E4: measured latency (20 repetitions, CPU only)}
+  \label{tab:latency}
+  \begin{tabular}{l c c}
+    \toprule
+    Operation & Median & p95 \\
+    \midrule
+    Embed short query/title (384-d) & 7.0\,ms & 7.8\,ms \\
+    Embed 2{,}000-character tender description & 27.9\,ms & 31.6\,ms \\
+    End-to-end hybrid search (embed + 2 SQL + RRF) & 8.0\,ms & 12.5\,ms (max) \\
+    PDF text extraction (2--3 page notice) & \multicolumn{2}{c}{99--121\,ms} \\
+    One-time model load at service start & \multicolumn{2}{c}{$\approx$10\,s} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\textbf{Result.} Search is about \emph{two orders of magnitude} faster than the
+1\,s target (\Cref{tab:latency}), and embedding a page costs 28\,ms against the
+200\,ms planning estimate. This confirms that the no-GPU infrastructure plan
+is sound. The model loads once and is cached, so it adds no per-request cost.
+
+\subsection{E5: Financial scoring behaviour (RQ5)}
+A tender with budget BDT 10--15 lakh (midpoint 12.5 lakh) received five bids.
+\Cref{tab:finexample} shows the scores produced by the production function.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{E5: financial scoring and outlier flag on a worked example}
+  \label{tab:finexample}
+  \begin{tabular}{r r c l}
+    \toprule
+    Bid (BDT) & $F$ & Low outlier & Note generated \\
+    \midrule
+    11{,}00{,}000 & 84.80 & no  & 12\% under the budget midpoint \\
+    13{,}00{,}000 & 76.00 & no  & 4\% above the midpoint, within ceiling \\
+    14{,}50{,}000 & 64.00 & no  & 16\% above the midpoint, within ceiling \\
+    16{,}00{,}000 & 43.33 & no  & 7\% over the budget ceiling \\
+    4{,}80{,}000  & 100.00 & \textbf{yes} & 62\% under midpoint; flagged to verify feasibility \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\textbf{Result.} Scores decrease monotonically with price, bids over the
+ceiling are penalised in proportion to the overrun, and the 4.8-lakh bid is the
+only one flagged (median 13 lakh, fence 6.5 lakh). The earlier quartile-based
+fence would have been pulled down by the legitimately cheaper 11-lakh bid. The
+buyer thus sees a plain-language warning rather than an opaque penalty, which
+keeps the final judgement with the human.
+
+\subsection*{Synthesis}
+The experiments support the core technical claims. Real e-GP notices can be
+imported with 90\% of fields exact (RQ1). Hybrid search removes the
+zero-result failures of keyword search and ranks the right tender first on the
+benchmark (RQ2). The similarity ceiling suppresses 98\% of off-topic noise
+(RQ3). CPU-only inference is comfortably interactive (RQ4). The evaluation
+scoring behaves transparently and as designed (RQ5).
+
+\section{Performance Evaluation}
+\label{sec:evaluation}
+
+\subsection{Automated verification}
+\textbf{Setup.} pytest with \texttt{pytest-asyncio} and \texttt{httpx} against
+the FastAPI application, with the database and external services replaced by
+dependency overrides and mocks. The suite runs in CI on every change.
+\textbf{Acceptance criterion.} All tests pass on \texttt{main} before
+deployment (enforced by the CI-gated CD pipeline).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Automated test suite by area (344 passed, 2 skipped live-database tests, 0 failed)}
+  \label{tab:tests}
+  \begin{tabularx}{\textwidth}{l r Y}
+    \toprule
+    Area & Tests & What is verified \\
+    \midrule
+    Tenders & 85 & Create/draft/publish/edit/withdraw/delete, lifecycle rules, visibility filter, PDF import job, auto-close \\
+    Auth & 40 & Login, invitation registration, JWT handling, password-reset token lifecycle \\
+    Bids & 38 & Submission with documents, update/withdraw rules, comparison, acceptance and award \\
+    Messaging & 37 & DMs, groups, tender rooms, membership and admin rules \\
+    Core / RBAC & 22 & Role dependencies, permission denials, database initialisation \\
+    Payments & 19 & Balances, packages, pricing, purchase and ledger consistency \\
+    Notifications & 15 & Creation, unread counts, read/delete \\
+    Admin & 14 & Admin-only guards, verification, pricing and package management \\
+    Audit & 14 & Hash-chain construction, \textbf{tamper and deletion detection}, Merkle archives \\
+    FR-08/09/10 + reviews & 11 & Packaged lots, recommendations, comparison, mutual reviews \\
+    Organisations, users & 20 & Sign-up, invitations, roles, enlistment, profile, documents \\
+    Contracts & 9 & Completion and review rules \\
+    Search & 8 & Hybrid query, visibility scoping, lexical fallback \\
+    Middleware, storage & 13 & Audit/request-logging middleware, file storage \\
+    Live database schema & 1 & Deployed schema matches the code (runs only against a live database) \\
+    \midrule
+    \textbf{Total} & \textbf{346} & 344 passed; 2 skipped (require a live database) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Evaluation against objectives}
+\Cref{tab:objectives} assesses each project objective of \Cref{sec:objectives}
+against the evidence produced by the implementation, the automated tests
+(\Cref{tab:tests}) and the experiments E1--E5. Seven of the eight objectives are
+met. O4 (intelligence) is largely met: parsing, search and evaluation work as
+designed, but the vendor-recommendation endpoint still needs the SQL fix
+described in D6 (\Cref{sec:revisions}). O7 is met against the payment
+gateway's sandbox only.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Achievement of project objectives}
+  \label{tab:objectives}
+  \begin{tabularx}{\textwidth}{l Y c}
+    \toprule
+    Objective & Evidence & Status \\
+    \midrule
+    O1 Identity \& access & KYC sign-up with admin verification; e-mail invitations; 5 roles; owner-only management actions; organisation-scoped queries; per-document role lists; 14 admin + 10 organisation tests & Met \\
+    O2 Tender lifecycle & Draft/publish/edit/withdraw/delete, packaged lots, required documents, hourly auto-close, PDF import (E1); 85 tests & Met \\
+    O3 Bidding \& award & Remote bid with documents, update/withdraw, comparison, award, contract completion, mutual reviews; 38 + 9 + 11 tests & Met \\
+    O4 Intelligence & (a) 27/30 fields (E1); (b) MRR 1.00 vs.\ 0.52 (E2); (c) explainable recommendation model and UI (\Cref{eq:rec}), endpoint fix pending; (d) 4-component evaluation (E5) & Largely met \\
+    O5 Communication & Encrypted DMs, groups and tender rooms with owner-managed membership; real-time message delivery; in-app notifications; 37 + 15 tests & Met \\
+    O6 Accountability & All state-changing requests audited via outbox; hash chain with on-demand verification; tamper tests pass & Met \\
+    O7 Economics & Token balance, packages, admin pricing, append-only ledger; 19 tests & Met (sandbox gateway) \\
+    O8 Engineering quality & 344 passing tests, CI on every change, CI-gated Docker deployment to EC2 & Met \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Evaluation against functional requirements}
+\Cref{tab:frstatus} gives the status of each requirement in the 24 February
+baseline. Every \emph{Must} requirement except bid-bond handling (FR-19,
+\Cref{sec:revisions}) is implemented: seven exactly as the baseline states, and
+thirteen in their core workflow, with the specific extension that remains named
+in the table. Of the two \emph{Should} requirements, FR-14 is met and FR-12 is
+partial.
+Several requirements are \textbf{exceeded}: FR-10 adds AI evaluation, FR-14
+reviews are mutual rather than one-way, FR-22 adds cryptographic tamper
+evidence, and FR-08 adds PDF import.
+
+\begin{longtable}{l >{\raggedright\arraybackslash}p{8.6cm} >{\raggedright\arraybackslash}p{4.0cm}}
+  \caption{Status of functional requirements}\label{tab:frstatus}\\
+  \toprule
+  FR & Implementation evidence & Status \\
+  \midrule\endfirsthead
+  \toprule FR & Implementation evidence & Status \\ \midrule\endhead
+  01 & About, policies, legal, news, events, help, support pages & Met \\
+  02 & Public listing and notice pages for published public tenders; documents, bids and bidders require login & Core met; notice also shows budget \\
+  03 & Hybrid RRF search on the vendor dashboard; lexical fallback & Met, exceeded (E2) \\
+  04 & Master account with NID + KYC files, admin verification, member sign-up by invitation & Core met; e-mail/SMS OTP pending \\
+  05 & Login/logout, refresh, e-mail password reset, password change & Core met; 2FA pending \\
+  06 & E-mail invitations, accept, owner-only role assignment; unique join code generated & Core met; join-by-code request pending \\
+  07 & DMs, groups, tender-scoped inter-company channels with permanent owner members, AES-GCM, real-time delivery, in-app and e-mail notifications & Met \\
+  08 & Draft/publish/edit/withdraw/delete, packaged lots, required documents with role lists, bid-bond amount, auto-close, PDF import & Core met, exceeded; scheduled auto-publish pending \\
+  09 & Four-factor scoring with reasons and \emph{Recommended Sellers} UI & Core met; endpoint SQL fix pending (D6) \\
+  10 & Side-by-side comparison + AI evaluation runs & Met, exceeded \\
+  11 & Accept bid $\Rightarrow$ award, others rejected, all notified & Core met; formal NOA acceptance pending \\
+  12 & Restricted tenders excluded from public listings and search; enlisted-vendor lists and enlisted-buyer search filter & Partial; invitation workflow pending (D6) \\
+  13 & Contract record per award, completion confirmation, mutual reviews & Core met; draft template pending \\
+  14 & Mutual buyer$\leftrightarrow$seller reviews feeding reputation & Met, exceeded \\
+  15 & Seller dashboard with live statistics, enlisted-buyer filter and semantic search & Core met; profile-based ranking pending \\
+  16 & Bid with proposal and buyer-required documents & Core met; bid-bond payment pending \\
+  17 & Status lifecycle with timestamps; ``My bids'' view & Met \\
+  18 & Balance, packages, purchase, ledger & Met (sandbox) \\
+  19 & Bid-bond holding and refund & Deferred \\
+  20 & Admin-configurable token price, publish and bid costs, packages & Core met; per-organisation discounts pending \\
+  21 & Verification queue with signed-URL document review, pricing and packages, admin guards & Core met; block/unblock pending \\
+  22 & Outbox + hash chain + verification + Merkle archives + database append-only trigger & Met, exceeded \\
+  23 & Dispute management (tentative) & Future work \\
+  24 & Reporting and analytics (tentative) & Future work \\
+  25 & Gateway-shaped purchase flow with transaction and validation IDs & Sandbox; live merchant pending \\
+  26 & External identity APIs (tentative) & Replaced by manual verification \\
+  \bottomrule
+\end{longtable}
+
+\subsection{Non-functional requirements}
+\label{sec:nfr-eval}
+\Cref{tab:nfrstatus} assesses each requirement of \Cref{tab:nfr} against its
+target. \emph{Met} means the target is satisfied and verified by a test, an
+experiment or inspection of the deployed system. \emph{Partly met} means the
+mechanism is implemented but the target has not been verified under realistic
+conditions. \emph{Not verified} means no evidence has yet been collected.
+
+\begin{longtable}{l >{\raggedright\arraybackslash}p{9.4cm} >{\raggedright\arraybackslash}p{2.6cm}}
+  \caption{Status of non-functional requirements}\label{tab:nfrstatus}\\
+  \toprule
+  NFR & Evidence & Status \\
+  \midrule\endfirsthead
+  \toprule NFR & Evidence & Status \\ \midrule\endhead
+  NFR-1 Security & bcrypt password hashes; JWTs in HttpOnly cookies;
+    authentication on every non-public endpoint; RBAC dependencies and admin
+    guards verified by permission-denial tests (Core/RBAC and Admin rows of
+    \Cref{tab:tests}) & Met \\
+  NFR-2 Confidentiality & AES-256-GCM message encryption with a fresh nonce per
+    message; bids and bid documents readable only by the submitting vendor and
+    the tender's buyer, further limited to the roles the buyer chose; restricted
+    tenders excluded from listings and search (tested) & Met \\
+  NFR-3 Auditability & Every state-changing request written through the outbox
+    with actor, time, IP and before/after values; a database trigger rejects
+    modification of the audit log; tamper tests alter a payload and delete a
+    record, and verification reports the exact break & Met \\
+  NFR-4 Performance & 8\,ms median hybrid search and 28\,ms per embedding on CPU
+    (E2, E4); PDF import and AI evaluation run as asynchronous jobs. Response
+    time under many concurrent users has not been load-tested & Partly met \\
+  NFR-5 Availability & Search falls back to full-text when the ML service is
+    down (tested); LLM failures fall back to the rule parser or
+    \textit{needs\_review}. Production is a single EC2 node with no redundancy,
+    and uptime has not been monitored over a sustained period & Partly met \\
+  NFR-6 Scalability & API and ML containers are stateless and the database
+    supports read replicas, so horizontal scaling is possible by design.
+    Running more than one replica has not been tested & Partly met \\
+  NFR-7 Usability & Consistent design system and responsive layout across all
+    dashboards (\Cref{fig:ui-landing,fig:ui-dashboard}), reviewed informally
+    with the industry mentor. No formal usability test with buyers or vendors
+    has been run & Not verified \\
+  NFR-8 Maintainability & Domain modules; 346 automated tests; CI on every
+    change; CI-gated Docker deployment & Met \\
+  NFR-9 Privacy & Tender and query embeddings computed by the local MiniLM
+    model on our own server; KYC and bid files kept in a private Supabase
+    Storage bucket and served only through short-lived signed URLs after an
+    authorisation check; only the organisation and contact data needed for KYC
+    is collected. Exception: the text of a tender or bid under AI evaluation is
+    sent to a hosted LLM (deviation D1, \Cref{sec:revisions}); no KYC documents
+    or personal data are sent & Met, with deviation D1 \\
+  \bottomrule
+\end{longtable}
+
+\paragraph{Testing not yet performed.} Three kinds of testing are outside the
+evidence above: (1) load testing of the API under concurrent users, needed to
+confirm NFR-4 and NFR-6; (2) a formal usability study with buyers and vendors,
+needed to confirm NFR-7; and (3) acceptance testing of the full tender-to-award
+workflow by the industry partner. These are the first validation steps planned
+before any production launch (\Cref{sec:conclusion}).
+
+\section{Deviations and Design Revisions}
+\label{sec:revisions}
+
+\paragraph{D1: ``Local AI only'' $\rightarrow$ local embeddings with an
+optional hosted LLM.} \emph{Cause:} the inception plan kept all NLP on our own
+server. Rule-based extraction alone, however, cannot generalise across notice
+layouts, and running an LLM locally needs a GPU that the budget excludes
+(\Cref{sec:feasibility}). \emph{Revision:} embeddings, which touch every tender
+and query, stay local. Only the tender or bid text under evaluation is sent to a
+hosted LLM (Groq), no KYC documents, personal data or other organisations' bids
+are sent, and a deterministic parser (E1) serves as the fallback. The provider
+is configurable, so a self-hosted model can replace it without code changes once
+hardware allows.
+
+\paragraph{D2: NOA acceptance and bid bonds (FR-11, FR-16, FR-19).}
+\emph{Cause:} holding bid-bond money on behalf of third parties requires a
+payment-service arrangement (escrow or a merchant account with split
+settlement), which a student project cannot legally operate. \emph{Revision:}
+the award is recorded atomically at bid acceptance, with notifications to every
+bidder. The schema already contains \texttt{bid\_securities} and a
+\texttt{WalletHold} security type, so the NOA-acceptance step and bond handling
+can be added without a data-model change once a licensed partner is in place.
+
+\paragraph{D3: Live payment gateway (FR-25).} \emph{Cause:} SSLCommerz
+production credentials require a registered business. \emph{Revision:} the
+purchase service follows the gateway's contract (transaction ID, validation ID,
+ledger entry in one transaction), so switching to the live gateway only
+requires the HTTP call and callback endpoint.
+
+\paragraph{D4: OTP and 2FA (FR-04, FR-05).} \emph{Cause:} SMS OTP needs a paid
+BTRC-compliant SMS aggregator. \emph{Revision:} identity assurance currently
+rests on administrator KYC review and e-mail-based flows; the TOTP library
+(\texttt{pyotp}) is already a dependency for adding authenticator-app 2FA.
+
+\paragraph{D5: Tentative requirements (FR-23, 24, 26).} These were marked
+``not sure'' in the baseline. Endpoint stubs exist, and their implementation is
+planned as future work (\Cref{sec:conclusion}).
+
+\paragraph{D6: Final schema verification.} \emph{Cause:} the automated suite
+mocks the database, so it cannot detect a mismatch between SQL text and the
+real schema. As a final check, we applied \texttt{init.sql} and all migrations
+to an empty PostgreSQL instance and ran \texttt{EXPLAIN} on all 325 static SQL
+statements in the backend, and validated every \texttt{INSERT}/\texttt{UPDATE}
+column list. 320 statements and all column lists were valid. The check found two
+column-name mismatches: the vendor-recommendation query (FR-09) and the public
+tender-detail query (FR-02). It also found an unused parameter and an
+unassigned variable in the recommendation function, and a mismatch between the
+UI's ``Exclusive'' visibility label and the \texttt{Restricted} enum value.
+Restricted tenders also still need the invitation workflow that fills
+\texttt{tender\_invitations} (FR-12). \emph{Revision:} each is a one-line or
+one-function change. Adding this schema check as a database-backed stage in CI
+would catch this class of defect automatically, and is the first item of
+future work.
+
+\paragraph{Revisions made to reach compliance.} The design revisions of
+\Cref{sec:detailed-design} (FastAPI consolidation, modular monolith,
+asynchronous PDF import, 384-d vectors, median outlier fence, similarity
+ceiling) were each made in response to a measured or prototyped deficiency,
+and each is verified by the tests and experiments above.

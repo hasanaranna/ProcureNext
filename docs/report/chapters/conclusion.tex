@@ -1,0 +1,108 @@
+% Chapter 7 -- Rubric: PO12 (12.1)
+\chapter{Conclusion}
+\label{ch:conclusion}
+
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+
+ProcureNext set out to give Bangladesh's private sector what e-GP gave the
+public sector, a digital, remote and recorded tender process, and to go
+beyond it with intelligence and flexibility. Against the objectives of
+\Cref{sec:objectives}:
+
+\begin{itemize}
+  \item \textbf{O1--O3} are met. Organisations onboard with verified KYC
+        documents and manage their own members under five roles, with bid
+        documents restricted to the roles the buyer chooses. Buyers run the
+        full tender lifecycle, including multi-lot packages and automatic
+        closing. Vendors bid remotely with documents,
+        and every award leads to contract completion and mutual reviews.
+  \item \textbf{O4} is largely met and is the project's strongest technical result.
+        Real e-GP notices import with 27 of 30 fields exact. Hybrid search
+        ranked a relevant tender first for all 25 benchmark queries, while
+        keyword search, the approach of existing portals, returned nothing
+        for 12. Bid evaluations are explained factor by factor, and the
+        explainable recommendation model and its UI are in place, with one
+        query fix outstanding.
+  \item \textbf{O5--O6} are met: encrypted, owner-supervised messaging with
+        real-time message delivery and in-app notifications, and a hash-chained audit log that the
+        database itself protects from modification.
+  \item \textbf{O7} is met in sandbox mode. The token economy breaks even at
+        under 1\% of e-GP's monthly peak volume.
+  \item \textbf{O8} is met: 344 passing tests, CI on every change, and
+        CI-gated deployment of a live system on AWS EC2.
+\end{itemize}
+
+\paragraph{Limitations.} The retrieval benchmark is small and curated. Bid-bond
+handling, the formal NOA acceptance step and the live payment gateway await a
+licensed financial partner. OTP and 2FA are not yet enabled. The interface and
+document processing are English-only. LLM-based features depend on a hosted
+provider, with a deterministic fallback. The final schema verification
+(\Cref{sec:revisions}, D6) identified small SQL fixes for vendor
+recommendations and the public tender page, and restricted tenders need their
+invitation workflow.
+
+\paragraph{Future work.}
+\begin{enumerate}
+  \item \textbf{Verification in CI:} apply the D6 fixes, and run the schema
+        check (\texttt{EXPLAIN} of all SQL against a migrated database) as a
+        CI stage; build the tender-invitation workflow for restricted tenders
+        (FR-12); apply the RBAC module's per-role dependencies to every
+        endpoint; consolidate \texttt{init.sql} and the migrations into one
+        versioned migration chain; and serve production over HTTPS.
+  \item \textbf{Financial completion:} go live with SSLCommerz; implement bid
+        bonds and the NOA acceptance step with an escrow or bank partner
+        (FR-11, FR-19, FR-25).
+  \item \textbf{Identity assurance:} SMS OTP and authenticator-app 2FA;
+        integration with NID and TIN verification services where permitted
+        (FR-04, FR-05, FR-26).
+  \item \textbf{Retrieval at scale:} build a relevance-labelled benchmark from
+        pilot usage logs; add an HNSW index and evaluate on thousands of real
+        tenders; learn fusion weights from clicks.
+  \item \textbf{Language:} Bangla UI, Bangla/English cross-lingual embeddings,
+        and OCR for scanned notices.
+  \item \textbf{Self-hosted LLM:} a quantised open model for extraction and
+        rubric scoring once hardware allows, which would remove the external
+        dependency.
+  \item \textbf{Governance features:} dispute management and exportable
+        analytics (FR-23, FR-24); external anchoring of Merkle roots.
+  \item \textbf{User validation:} a formal usability study with procurement
+        officers and SME vendors during the partner pilot, measuring
+        onboarding time, task success and trust in AI explanations.
+\end{enumerate}
+
+\section{Continuous Engagement and Self-directed Learning}
+\label{sec:lessons}
+
+Most of the technology in ProcureNext was new to the team at the start of the
+session. It was learned independently from primary documentation and current
+literature:
+\begin{itemize}
+  \item \textbf{Frameworks at their current versions:} FastAPI's dependency
+        injection and lifespan model; Next.js 16 with React 19 and its
+        server-side route handlers (used for the HttpOnly-cookie proxy);
+        Tailwind CSS 4.
+  \item \textbf{Vector search:} the pgvector documentation (distance
+        operators, index types), the Sentence-BERT and MiniLM papers, the MTEB
+        leaderboard for model selection, and the original RRF paper, whose
+        $k=60$ we adopted.
+  \item \textbf{LLM engineering:} structured output with LangChain agents,
+        retry and fallback design, prompt versioning, and the LLM-as-judge
+        literature on the biases that led us to make scores advisory.
+  \item \textbf{Security engineering:} OWASP ASVS, NIST SP 800-63B for password
+        reset, NIST SP 800-38D for AES-GCM nonce handling, and the
+        tamper-evident logging literature (Schneier--Kelsey,
+        Crosby--Wallach), which we implemented from first principles
+        together with a transactional-outbox pattern.
+  \item \textbf{DevOps:} GitHub Actions \texttt{workflow\_run} chaining for
+        CI-gated deployment, Docker multi-stage builds, and memory-aware
+        sequential builds on a small host.
+  \item \textbf{Domain knowledge:} the Public Procurement Act and Rules, e-GP
+        procedures and notice formats, BPPA's published statistics, and
+        private-sector practice learned from our industry mentor.
+\end{itemize}
+The team also practised self-assessment. The August completion audit, which
+checked our own work against our own requirement baseline, is the clearest
+example. It turned a vague sense of ``what's left'' into a prioritised plan and
+set the habit of verifying claims with tests and measurements. That habit is
+also the basis of this report.
