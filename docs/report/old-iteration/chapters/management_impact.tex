@@ -1,0 +1,479 @@
+% Chapter 6 -- Rubric: PO11, PO9 (9.1--9.4), PO6 (6.1), PO7 (7.1), PO8 (8.1--8.4)
+\chapter{Project Management, Teamwork, and Impact}
+\label{ch:management}
+
+\section{Project Management and Finance}
+
+\subsection{Planning and Risk Management}
+\label{sec:plan}
+
+The project ran in two phases. \textbf{Phase 1 (analysis and design,
+February--March 2026)} had weekly milestones: form the focus group and
+finalise the questionnaire (10--13 Feb); discuss requirements and draft the
+schema and ERD (14--20 Feb); design modules and data flow (21--27 Feb);
+produce use-case, interaction and data-flow diagrams (28 Feb--6 Mar); and build
+a first prototype of the core feature (7--13 Mar). \textbf{Phase 2
+(implementation, April--September 2026)} delivered the modules listed in the
+inception report: presentation layer, user management, tender management,
+reputation, search, security, bidding, chat, and payment. \Cref{fig:gantt}
+shows the schedule as executed.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{ganttchart}[
+      hgrid, vgrid, x unit=1.15cm, y unit chart=0.62cm,
+      time slot format=isodate-yearmonth, time slot unit=month,
+      title label font=\small, bar label font=\small,
+      bar/.style={fill=blue!30}, milestone/.style={fill=black},
+      milestone label font=\small\itshape
+    ]{2026-02}{2026-09}
+    \gantttitlecalendar{year, month=shortname} \\
+    \ganttbar{Requirements, e-GP study}{2026-02}{2026-02} \\
+    \ganttmilestone{FR baseline frozen (24 Feb)}{2026-02} \\
+    \ganttbar{Analysis \& design (ERD, DFD, UML)}{2026-02}{2026-03} \\
+    \ganttbar{Prototype skeleton}{2026-03}{2026-04} \\
+    \ganttbar{Back end re-based on FastAPI}{2026-06}{2026-07} \\
+    \ganttbar{Auth, orgs, RBAC, admin}{2026-07}{2026-08} \\
+    \ganttbar{Tenders, bids, tokens}{2026-07}{2026-08} \\
+    \ganttbar{Messaging, notifications}{2026-07}{2026-09} \\
+    \ganttbar{ML: parsing, search, evaluation}{2026-08}{2026-09} \\
+    \ganttbar{Testing \& CI}{2026-07}{2026-09} \\
+    \ganttbar{UI overhaul, deployment}{2026-09}{2026-09} \\
+    \ganttmilestone{Live on EC2 (26 Sep)}{2026-09} \\
+    \ganttbar{Poster \& report}{2026-09}{2026-09}
+  \end{ganttchart}
+  \caption{Project schedule as executed (February--September 2026)}
+  \label{fig:gantt}
+\end{figure}
+
+\paragraph{Where progress differed from plan.} Phase 1 kept to its weekly
+schedule. The main change in Phase 2 was the back-end language. After the
+April prototype, the team decided to consolidate on Python (\Cref{sec:detailed-design})
+and re-based the back end in June, so feature development was concentrated in
+July--September, the most active period (118 of 134 commits). To keep that
+period on track, the team ran an internal completion audit against the
+26-requirement baseline at the end of August. It produced a prioritised tracker
+of work items (P0 to P3). The following sprint delivered the RBAC module,
+semantic search, smart bid evaluation and password reset, all merged between
+29 August and 1 September, followed by CI/CD and deployment.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Major risks and mitigation}
+  \label{tab:risks}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.8cm} c c Y}
+    \toprule
+    Risk & Likelihood & Impact & Mitigation (and outcome) \\
+    \midrule
+    ML features too slow without a GPU & Med & High & Chose a 384-d CPU model; measured early; asynchronous jobs. \emph{Outcome:} 8\,ms search (E4). \\
+    LLM unavailability or malformed output & High & Med & Structured output, 3 retries, rule-based fallback, \textit{needs\_review} state. \\
+    Scope creep beyond one session & High & High & MoSCoW priorities; ``not sure'' items deferred; tracker with P0--P3. \\
+    Schema drift between branches & Med & High & Numbered SQL migrations; a live-schema test; one owner for the data model. \\
+    Security flaw exposing bids or KYC data & Med & High & Organisation-scoped queries, owner-only management actions, per-document role lists, admin guards, audit log, tests for denials. \\
+    Payment and escrow regulation & High & Med & Sandbox gateway; bid-bond data model ready for a licensed partner. \\
+    Build out-of-memory on the small host & Med & Med & Sequential image builds in CD (\texttt{COMPOSE\_PARALLEL\_LIMIT=1}). \\
+    Uneven availability of team members during exams & High & Med & Module ownership with a backup reviewer; asynchronous coordination through GitHub and a shared document. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Budgeting and Resource Identification}
+\label{sec:budget}
+
+\paragraph{People.} Five developers for about eight months. At an estimated 10
+hours per member per week over 32 weeks (about 1{,}600 person-hours) and a
+junior-developer rate of BDT 500 per hour, the notional labour value is about
+BDT 8 lakh. This value was contributed by the team, not paid.
+
+\paragraph{Development resources.} Team-owned laptops; open-source software
+throughout (\Cref{tab:licences}); GitHub and GitHub Actions free tiers; managed
+PostgreSQL, the EC2 host and the LLM API at development-scale usage. No hardware
+was purchased.
+
+\paragraph{Production budget.} \Cref{tab:budget} gives the itemised monthly
+budget for a production deployment for 1{,}000 users, priced from the BDCCL
+catalogue so that data stays inside Bangladesh.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Itemised monthly production budget (BDCCL catalogue)}
+  \label{tab:budget}
+  \begin{tabular}{l l r r r}
+    \toprule
+    Item & Service code & Quantity & Unit (BDT) & Monthly (BDT) \\
+    \midrule
+    Compute (4 OCPU) & BIS 01 & 4 & 3{,}597 & 14{,}388 \\
+    Memory & BIS 08 & 16\,GB & 130 & 2{,}080 \\
+    Block storage (OS, DB) & BDS03 & 40\,GB & 18 & 720 \\
+    Object storage (documents) & BDS05 & 50\,GB & 12 & 600 \\
+    Outbound bandwidth & BDT21 & 100\,GB & 5 & 500 \\
+    Public IP & -- & 1 & included & 0 \\
+    Linux OS (no licence fee) & -- & -- & 0 & 0 \\
+    Domain name (US\$11.5/yr) & -- & -- & -- & $\approx$120 \\
+    \midrule
+    \textbf{Total} & & & & \textbf{$\approx$18{,}408} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Usage-dependent items are not included in the table: the payment gateway's
+per-transaction fee (passed through in token prices), transactional e-mail and
+SMS (for OTP, once added), and LLM usage, which is bounded because it runs only
+on PDF import and on explicit evaluation requests. The CPU-only design avoids a
+GPU instance of about BDT 255{,}000 per month, a 93\% saving.
+
+\subsection{Economic Analysis and Financial Prospecting}
+\label{sec:economics}
+
+\paragraph{Revenue model.} Revenue comes from usage-based tokens. With the
+default pricing (BDT 1 per token, 50 tokens to publish, 20 to bid), a tender
+that attracts $n$ bids earns $R(n) = 50 + 20n$ taka. With an average of six bids
+this is BDT 170 per tender cycle; with the largest package discount of 25\%, it
+is about BDT 128.
+
+\paragraph{Break-even.} Against a monthly operating cost of about BDT 18{,}400:
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Monthly break-even and revenue scenarios (6 bids per tender)}
+  \label{tab:breakeven}
+  \begin{tabular}{l r r r}
+    \toprule
+    Scenario & Tenders / month & Revenue (BDT) & Margin (BDT) \\
+    \midrule
+    Break-even (list price) & 109 & 18{,}530 & $\approx$0 \\
+    Break-even (max.\ discount) & 145 & 18{,}488 & $\approx$0 \\
+    Growth (1\% of e-GP peak volume) & 200 & 34{,}000 & 15{,}600 \\
+    Expansion & 500 & 85{,}000 & 66{,}600 \\
+    Scale (10\% of e-GP peak volume) & 2{,}000 & 340{,}000 & 321{,}600\textsuperscript{*} \\
+    \bottomrule
+    \multicolumn{4}{l}{\footnotesize *Before scaling infrastructure; the stateless design adds nodes at the same unit cost.}
+  \end{tabular}
+\end{table}
+
+For comparison, e-GP invited 20{,}000 tenders in a single month in
+2025~\cite{tbs2025egp}. The platform therefore breaks even at a volume below
+1\% of the public sector's monthly peak, with a single commodity server.
+
+\paragraph{Value to users.} For a \emph{buyer}, the fee of about BDT 50 to
+publish a tender replaces a national newspaper advertisement, which
+typically costs orders of magnitude more, plus the staff time spent distributing
+documents and receiving and logging sealed bids. PDF import and AI evaluation
+further reduce preparation and evaluation effort. For a \emph{vendor}, a BDT 20
+bid replaces the purchase of tender documents, printing and travel to submit.
+For a vendor outside Dhaka this can be a full day's travel per tender. Because
+the pricing is usage-based rather than a subscription, SMEs pay only when they
+bid. Wider participation also tends to lower prices for buyers
+(\Cref{sec:literature}), a gain that dwarfs the platform fee.
+
+\paragraph{Interpretation.} Development cost is sunk (team effort), and
+operating costs are low and nearly fixed up to about 1{,}000 active users. The
+marginal cost of a tender is close to zero (a 28\,ms embedding and a few rows).
+Revenue scales linearly with activity, so the business becomes profitable at
+modest adoption, and the administrator can tune prices and packages without
+code changes.
+
+\subsection{Sustainability in Business and Commercialisation}
+\label{sec:commercialisation}
+
+\paragraph{Path to market.} Our industry partner, Advanced Information Systems,
+runs AllTender.com, which already has an audience of vendors who follow tender
+notices. The most practical path is to position ProcureNext as the
+\emph{transaction layer} behind that audience: buyers whose notices already
+appear on AllTender can be invited to run the tender itself on ProcureNext. The
+planned steps are:
+(1) a pilot with a small group of the partner's buyer clients;
+(2) go-live of the SSLCommerz merchant account and SMS OTP;
+(3) a bank or escrow partner for bid bonds (FR-19);
+(4) migration of hosting to BDCCL for data residency;
+(5) Bangla localisation to reach more of the market.
+
+\paragraph{Who maintains it.} After the course, the natural owner is the
+industry partner's engineering team. The handover package consists of the
+repository with full history, 346 automated tests, CI/CD pipelines, Docker
+configuration, SQL migrations, and the analysis documents (requirements, ERD,
+DFD, API list). Team members remain available for knowledge transfer. The
+modular structure lets new developers own one module without having to learn
+the whole codebase.
+
+\paragraph{Why it stays viable.} Low fixed costs, usage-based revenue that
+covers them at small volume, an existing distribution channel through the
+partner, and open-source dependencies without licence fees.
+
+\section{Individual and Teamwork}
+\label{sec:team}
+
+\subsection{Participation and Contribution}
+\label{sec:participation}
+
+Roles follow the team's final allocation (as presented at Capstone Fair 2026).
+Contributions are evidenced by the project documents and by repository
+history.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{11.3cm}}
+  \caption{Roles and contributions of team members}\label{tab:roles}\\
+  \toprule
+  Member & Role and specific contributions \\
+  \midrule\endfirsthead
+  \toprule Member & Role and specific contributions \\ \midrule\endhead
+  \textbf{Tanvin Islam Abir} (2105020) &
+  \textbf{Database Design \& RBAC.} Wrote the structured study of the e-GP public surface that seeded the requirements; designed the database schema, the ERD and the detailed data-flow diagrams; implemented organisation invitations and role assignment; built the RBAC permissions engine (\texttt{core/permissions.py}); designed the packaged-lot and mutual-review schema extensions; wrote the test suites for FR-08/09/10, contracts and mutual reviews. \\
+  \textbf{Md.\ Mahmud Hasan} (2105027) &
+  \textbf{ML Engineer.} Set up the initial repository and containerised development environment; built the ML service (tender PDF parsing, the 384-d embedding pipeline, and embedding generation at tender creation); implemented the hybrid semantic search with RRF on the vendor dashboard; designed and implemented Smart Bid Evaluation (the four-component scoring, evaluation runs, and the asynchronous evaluation task). Coordinated the research questions for requirement engineering. \\
+  \textbf{Tawhid Umar} (2105028) &
+  \textbf{Full-Stack Developer \& DevOps.} Built the first back-end skeleton and then the FastAPI back end; led the tender module (lifecycle, drafts, edit/withdraw/delete, auto-close) and the related buyer workspace; led the enterprise UI overhaul across dashboards and tender workflows; wrote the Docker Compose configurations, the CI pipeline and the CI-gated CD workflow; deployed and operates the production system on EC2. \\
+  \textbf{Fatin Sadab} (2105029) &
+  \textbf{Full-Stack Developer.} Authored the functional and non-functional requirements, use-case identification and module definitions, and the formal use-case and interaction diagrams; implemented the administrator approval flow for master accounts with document upload and temporary links; implemented authentication; built real-time messaging (intra-company DMs and groups, inter-company tender group chats) and the notification system; wrote the auth, admin and messaging tests; led the removal of the Node.js back end. \\
+  \textbf{Safayat Saif} (2105030) &
+  \textbf{Full-Stack Developer.} Wrote the market study, solution strategy and technology-stack justification of the inception report; implemented the token economy (balances, pricing, packages, ledger) with its test suites; e-mail delivery of member invitations over SMTP; password reset; tender and bid fixes during integration; production fixes at deployment (tender creation and the cookie \texttt{Secure} flag over HTTP). \\
+  \bottomrule
+\end{longtable}
+
+Every member took part in weekly discussions and supervisor meetings. Key
+decisions were taken collectively: the FR baseline, the monolith choice, the
+FastAPI consolidation, and the prioritisation after the August audit. Module
+owners delivered their modules for integration before the final deployment
+milestone on 26 September.
+
+\subsection{Collaboration and Conflict Resolution}
+\label{sec:collaboration}
+
+The team collaborated through a shared living requirements document (which
+recorded meeting notes, requirement versions and design drafts), GitHub
+feature branches and pull requests, and messaging groups for day-to-day
+coordination. Merges were spread across all five members, so no one person was a
+bottleneck. Three conflicts are worth recording.
+\begin{itemize}
+  \item \textbf{Architecture.} The analysis-phase documents argued for
+        microservices, while the inception report argued for a modular
+        monolith. Instead of settling this by opinion, we prototyped the most
+        cross-cutting flow (accepting a bid) and discussed the result with our
+        supervisors. The team agreed on a monolith with a separate ML service,
+        which kept the useful part of each position.
+  \item \textbf{Language.} An early Express prototype conflicted with the
+        Python ML work. The trade-off (two runtimes vs.\ one) was laid out,
+        and the team consolidated on FastAPI. The member who had written much
+        of the Node code led its removal.
+  \item \textbf{Parallel schema changes.} A schema rewrite on one branch
+        dropped a table that another feature depended on. The team adopted
+        numbered migration scripts and a live-schema check, and the table
+        was restored in a follow-up commit.
+\end{itemize}
+The atmosphere stayed constructive because disagreements were argued with
+evidence (a prototype, a test, a measurement) rather than seniority.
+
+\subsection{Leadership and Direction}
+\label{sec:leadership}
+
+The team chose \emph{shared leadership}. Instead of a single project lead,
+leadership rotated with the phase and the domain. The members responsible for
+requirements (Fatin Sadab, Tanvin Islam Abir) set direction in Phase 1; module
+owners led their areas in Phase 2; the ML engineer (Md.\ Mahmud Hasan) led
+decisions on intelligent features; and the DevOps owner (Tawhid Umar) led
+integration and release. Direction toward the goals came from three
+artefacts everyone could see: the frozen FR baseline, the Gantt milestones,
+and, from August, the prioritised tracker. Members' views were collected in
+the weekly meeting before decisions were recorded. After setbacks, notably the
+language change and the slower spring, the team re-planned openly. It
+re-sequenced the modules, ran the completion audit, and focused on the highest
+priorities, and it was this re-planning that produced the late-August delivery
+sprint. Motivation came from visible progress (each merged feature was demoed
+to the team) and from the goal of a live system at the Capstone Fair.
+
+\subsection{Multidisciplinary Engagement}
+\label{sec:multidisciplinary}
+
+The project required knowledge well outside computer science:
+\begin{itemize}
+  \item \textbf{Procurement practice and law:} the team studied e-GP's
+        workflows and vocabulary, the PPA 2006/PPR 2008, bid securities and
+        notices of award, and adapted them for private use.
+  \item \textbf{Industry engagement:} our mentor at Advanced Information
+        Systems (AllTender.com) reviewed the requirements. The
+        organisation-centric account model, enlisted-vendor lists and restricted tenders,
+        owner-supervised inter-company chat and offline contract signing all
+        came from this engagement.
+  \item \textbf{Business and finance:} token pricing, package design,
+        infrastructure costing from the BDCCL catalogue, and break-even
+        analysis.
+  \item \textbf{Regulatory and compliance:} Bangladeshi KYC documents (trade
+        licence, TIN, VAT/BIN, NID), data protection, and payment-industry
+        scope.
+  \item \textbf{Human factors:} designing for non-technical procurement
+        officers, and presenting AI output as explained assistance rather
+        than a verdict.
+\end{itemize}
+
+\section{Impact on Society}
+\label{sec:society}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{5.6cm} >{\raggedright\arraybackslash}p{6.2cm}}
+  \caption{Societal impacts and design responses}\label{tab:society}\\
+  \toprule
+  Dimension & Impact (who, how) & Design response \\
+  \midrule\endfirsthead
+  \toprule Dimension & Impact (who, how) & Design response \\ \midrule\endhead
+  \textbf{Safety} & (+) Vendors no longer have to deliver bids in person to a tender box, where ``muscle power'' intimidation occurs. & Fully remote submission; bids invisible to competitors; no physical point of interference. \\
+  \textbf{Health} & (+) Fewer journeys and crowded submission counters. (--) Screen-based work for procurement staff. & Remote workflow; clear dashboards that reduce time spent searching. \\
+  \textbf{Economic fairness} & (+) SMEs and vendors outside Dhaka gain access to private tenders. & Semantic search that does not require knowing the buyer's exact wording; low per-bid pricing; free browsing. \\
+  \textbf{Transparency} & (+) Reduced favouritism and disputes; an evidential record. & Hash-chained audit log; timestamped bid status; mutual reviews. \\
+  \textbf{Legal} & (+) Records admissible under the ICT Act. (--) Risk of misuse by fraudulent firms. & KYC with manual admin verification; contracts signed under the Contract Act; audit trail supports dispute resolution. \\
+  \textbf{Cultural} & (--) English-only interface and documents exclude some users; a relationship-based procurement culture may resist a formal process. & Plain, consistent UI; e-GP-familiar vocabulary; Bangla localisation planned; buyers keep discretion over awards and enlisted vendors. \\
+  \textbf{Employment} & (--) Less work for intermediaries who hand-deliver bids or place newspaper ads. & New roles for procurement officers as platform users; the platform does not remove human evaluators. \\
+  \textbf{Privacy} & (--) Concentration of business and personal data. & Least privilege, encrypted messages, no data sale, KYC documents visible only to administrators. \\
+  \textbf{AI influence} & (--) Automated scores could unduly steer awards. & Explained, weighted, reproducible scores; \textit{needs\_review} state; the award is always a human action. \\
+  \bottomrule
+\end{longtable}
+
+\section{Environmental Impact and Life Cycle Sustainability}
+\label{sec:sustainability}
+
+\paragraph{Development.} The team used its own laptops and free CI runners, and
+bought no new hardware. CI runs are short (about 3\,s of backend tests plus a
+front-end build).
+
+\paragraph{Deployment and operation.} The whole platform runs on one
+virtual machine without a GPU. Choosing a small CPU model over GPU inference
+avoids a large, continuously powered accelerator. Embeddings are computed
+\emph{once} per tender at publish time and reused for every search, and the
+model is loaded once per process. The LLM is used only on explicit import or
+evaluation actions.
+
+\paragraph{Paper and travel avoided.} As an illustrative estimate, a tender
+with eight bids of 150 pages each consumes 1{,}200 printed sheets (about
+6\,kg of paper at 5\,g per A4 sheet) plus the buyer's copies of the tender
+document. On ProcureNext this becomes a few megabytes of storage, and each
+vendor saves at least one round trip to deliver the bid.
+
+\paragraph{Retirement of the system and its data.} Because the platform is
+containerised on rented cloud infrastructure, retirement produces no e-waste
+from the project itself. The data needs a defined end of life. Tender and
+audit records should be kept for a fixed period to support disputes (seven years
+is common practice for procurement records), then exported to the organisations
+concerned and securely deleted. The Merkle-root archives allow a compact integrity
+proof to be kept even after bulk data is removed.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Negative environmental impacts and mitigation}
+  \label{tab:env}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.5cm} Y}
+    \toprule
+    Negative impact & Mitigation \\
+    \midrule
+    Data-centre electricity for 24/7 hosting & Single right-sized VM; no GPU; idle ML container uses almost no CPU; scale out only on demand. \\
+    Energy of hosted LLM calls & Called only on explicit actions; deterministic parser first where sufficient; configurable provider to move to efficient local models. \\
+    Unbounded growth of stored documents & 2\,MB-per-document sizing; object-storage lifecycle rules to move old files to cold storage; retention schedule with deletion. \\
+    Repeated container builds in CI/CD & Build only after tests pass on \texttt{main}; layer caching; sequential builds. \\
+    Rebound effect (more tenders because they are cheap) & Token cost for publishing and bidding discourages spam tenders and bids. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Ethics}
+\label{sec:ethics}
+
+\subsection{Equity and Inclusivity}
+\label{sec:equity}
+\begin{itemize}
+  \item \textbf{Access for small and remote vendors:} browsing and search are
+        free, bidding costs BDT 20, and submission needs only a browser, which
+        levels the field against large local firms.
+  \item \textbf{Fair discovery:} semantic search finds tenders even when a
+        vendor's vocabulary differs from the buyer's (E2), which helps less
+        experienced vendors who do not know the buyer's standard terms.
+  \item \textbf{Fair recommendations:} new vendors receive a neutral default
+        rating (3/5) rather than zero, so a lack of history does not exclude
+        them. All factors are shown, so buyers can see why a vendor is
+        suggested and judge fairness themselves.
+  \item \textbf{Fair evaluation:} low bids are never silently penalised; they
+        are flagged for human review with an explanation.
+  \item \textbf{Accessibility:} the responsive layout works on phones;
+        components follow WCAG practice (labels, contrast, keyboard use). A
+        full WCAG audit and Bangla support are planned, since the English-only
+        interface is the main remaining exclusion.
+\end{itemize}
+
+\subsection{Accountability and Personal Responsibility}
+\label{sec:accountability}
+The platform makes \emph{actions} accountable: every state change is attributed
+to a specific person in a specific organisation and sealed in the hash chain,
+and administrators' own actions are audited too. Responsibility for
+\emph{decisions} stays with people: the buyer awards, and AI output is labelled
+as assistance, with its model, prompt version and weights stored. For the
+\emph{system's} behaviour, the team is responsible during the course, with each
+module owner (\Cref{tab:roles}) answerable for their module's correctness and
+tests; after handover, responsibility passes to the operator
+(\Cref{sec:commercialisation}). Members took responsibility for their own work
+in practice. Fixes found at deployment were made promptly by the owning member,
+and each member's contributions can be traced through the commit history.
+
+\subsection{Proper Use of Intellectual Property}
+\label{sec:ip}
+All sources are cited in the References. \Cref{tab:licences} lists the main
+third-party components and their licences. All are open source and permit
+commercial use. Real e-GP notices are public government documents and were used
+only as test inputs. The UI design is original to the team, and the
+screenshots are of our own system.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Third-party software, models and services}
+  \label{tab:licences}
+  \begin{tabularx}{\textwidth}{l l Y}
+    \toprule
+    Component & Licence & Use \\
+    \midrule
+    FastAPI, Pydantic, python-jose, LangChain & MIT & API framework, validation, JWT, LLM orchestration \\
+    Next.js, React, Tailwind CSS & MIT & Front end \\
+    PostgreSQL, pgvector & PostgreSQL Licence & Database, vector search \\
+    asyncpg, bcrypt, sentence-transformers & Apache-2.0 & DB driver, hashing, embeddings \\
+    \texttt{all-MiniLM-L6-v2} model & Apache-2.0 & Sentence embeddings \\
+    cryptography & Apache-2.0 / BSD & AES-GCM \\
+    Celery, pypdf & BSD-3-Clause & Task queue, PDF text \\
+    Redis 7 & BSD-3 ($\le$7.2) / RSALv2--SSPL ($\ge$7.4) & Broker; unmodified internal use permitted \\
+    Groq API & Commercial terms of service & Optional LLM inference \\
+    Docker Engine, GitHub Actions & Apache-2.0 / service terms & Containers, CI/CD \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Generative AI disclosure.} The team used generative AI assistants
+(i) during design, as one input among several (one architecture-guideline
+draft in our working document was AI-generated and then critically revised);
+(ii) during development, for code suggestions that members reviewed, tested
+and frequently rewrote; and (iii) for help in drafting and editing this report.
+All technical claims were checked against the code, and every experiment in
+\Cref{ch:evaluation} was run by executing the project's own code. The team takes
+full responsibility for the content.
+
+\subsection{Professionalism and Ethical Codes}
+\label{sec:codes}
+The ACM Code of Ethics~\cite{acm2018code}, the IEEE Code of
+Ethics~\cite{ieee_code} and the IEB code of conduct all put the public interest
+first. These codes guided specific decisions:
+\begin{itemize}
+  \item \textbf{Avoid harm (ACM 1.2) and honesty about AI (ACM 1.3):} AI
+        scores are advisory, explained and reproducible; the system reports
+        \textit{needs\_review} rather than fabricating a score when the model
+        fails.
+  \item \textbf{Fairness and non-discrimination (ACM 1.4; IEEE I.7--8):}
+        additive, transparent recommendation factors that exclude protected
+        attributes; neutral default ratings for newcomers.
+  \item \textbf{Respect privacy and confidentiality (ACM 1.6--1.7):} bids
+        sealed from competitors, encrypted messages, minimal data sent to
+        external AI services (\Cref{sec:revisions}, D1).
+  \item \textbf{Quality and security (ACM 2.1, 2.9):} 346 automated tests,
+        CI gate before deployment, OWASP-aligned controls.
+  \item \textbf{Honest reporting (IEEE I.5):} this report states the curated
+        nature of the search benchmark and lists the deferred requirements
+        instead of claiming full completion.
+  \item \textbf{Public interest in procurement:} the platform's purpose, fair
+        and safe access to private-sector contracts, is itself a response to
+        the engineer's duty to society.
+\end{itemize}

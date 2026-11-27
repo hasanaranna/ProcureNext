@@ -1,0 +1,250 @@
+% Chapter 1 -- Rubric: PO1 (1.1), PO2 (problem identification), PO3 (3.2 objectives)
+\chapter{Problem Identification and Formulation}
+\label{ch:problem}
+
+\section{Background and Motivation}
+\label{sec:background}
+
+Procurement, meaning the purchase of goods, works and services through a
+competitive process, is one of the largest flows of money in any economy. In
+Bangladesh, public procurement alone amounts to about US\$30 billion a
+year~\cite{tbs2025egp}. Since 2011 the government has run this spending through
+the electronic Government Procurement (e-GP) portal, \texttt{eprocure.gov.bd},
+operated by the Bangladesh Public Procurement Authority (BPPA, formerly
+CPTU)~\cite{egp_portal,bppa_egp}. By November 2025 the portal had crossed one
+million tenders. It served 143{,}374 registered tenderers and 14{,}175
+procuring entities, and invited 20{,}000 tenders in a single
+month~\cite{tbs2025egp}. It publishes Annual Procurement Plans, live tenders,
+awarded contracts and a debarment list to the public, and has become an
+international reference for e-GP adoption in a developing
+economy~\cite{fe_egp}.
+
+Private-sector procurement has been left behind. Garment manufacturers,
+pharmaceutical companies, real-estate developers, hospitals, universities and
+NGOs also buy at tender scale, but the e-GP system is built around the Public
+Procurement Act 2006 and its Rules~\cite{ppa2006,ppr2008} and is not open to
+private buyers. Our requirement analysis, the review of existing portals, and
+discussions with our industry mentor at Advanced Information Systems (the
+company behind AllTender.com) point to a common private-sector workflow:
+
+\begin{itemize}
+  \item \textbf{Circulation by newspaper and e-mail.} Buyers pay for newspaper
+        advertisements and e-mail PDF notices to vendors they already know.
+        Vendors outside that circle rarely hear about the opportunity.
+  \item \textbf{Physical submission.} Sealed bids are dropped into a tender box
+        at the buyer's premises. This creates what practitioners call the
+        \emph{``muscle power''} problem: a strong local party can physically
+        prevent competitors from reaching the box and so win uncontested.
+  \item \textbf{Paper and travel.} A single tender cycle can generate thousands
+        of printed pages, including copies of trade licences, TIN and VAT
+        certificates, technical proposals and bank guarantees, together with
+        repeated travel for purchase of documents, pre-bid meetings and
+        submission.
+  \item \textbf{No record.} Evaluation happens in spreadsheets and e-mail
+        threads. When a bidder disputes an award, there is no trustworthy
+        record of when bids arrived, who opened them, or what changed.
+\end{itemize}
+
+Online private tender sites exist, such as \texttt{bdtender.com},
+\texttt{tenderbazar.com} and AllTender.com, but they are essentially
+\emph{bulletin boards}. They aggregate notices, often scraped from newspapers,
+and let vendors browse them. Submission, evaluation and award still happen
+offline (\Cref{sec:related}).
+
+The people affected are therefore (i) private buyers, who pay high
+advertising and handling costs and receive fewer, less competitive bids;
+(ii) vendors, especially small and medium enterprises (SMEs) outside Dhaka, who
+cannot see or safely reach opportunities; and (iii) society at large, which
+bears the cost of collusion, paper waste and unaccountable spending. Empirical
+work on e-procurement shows that moving tendering online raises competition and
+quality and reduces opportunities for collusion~\cite{lewis2016eproc,neupane2014corruption}.
+The e-GP portal has shown that the approach works at national scale in
+Bangladesh. The motivation for ProcureNext is to bring that proven approach to
+the private sector, adding the flexibility private buyers need and the
+intelligence (semantic search, automated parsing, evaluation assistance) that
+the government portal lacks.
+
+\section{Problem Statement}
+\label{sec:problem-statement}
+
+\textbf{Problem.} Design, build and deploy a secure, multi-tenant web platform
+that carries a private-sector tender through its full lifecycle, from notice to
+award to contract completion, so that (a) any verified vendor can discover and
+bid on eligible tenders remotely; (b) buyers keep control over visibility and
+evaluation; (c) every critical action is recorded in a tamper-evident way; and
+(d) the platform reduces manual effort through document understanding, semantic
+retrieval and explainable evaluation support, while keeping humans responsible
+for every award decision.
+
+\textbf{Entities.} Let $\mathcal{O}$ be the set of organisations, each with a
+type in $\{\textit{Buyer}, \textit{Vendor}, \textit{Both}\}$ and a
+verification state in $\{\textit{Pending}, \textit{Verified}, \textit{Rejected}\}$.
+Let $\mathcal{U}$ be the set of users; each user $u$ belongs to at most one
+organisation with a role $r(u) \in \{\textit{Owner}, \textit{ProcurementOfficer},
+\textit{Finance}, \textit{Viewer}\}$. A tender $t \in \mathcal{T}$ has a buyer
+$b(t) \in \mathcal{O}$, text (title, description, eligibility), budget bounds
+$[\beta_{\min}, \beta_{\max}]$, a deadline $d(t)$, a visibility
+$v(t) \in \{\textit{Public}, \textit{Restricted}\}$, a set of required
+documents $R(t)$, optional lots, and a state in
+$\{\textit{Draft}, \textit{Published}, \textit{Closed}, \textit{Awarded},
+\textit{Cancelled}\}$. A bid $x \in \mathcal{B}$ links a vendor organisation to
+a tender with a financial amount $a(x)$, a textual proposal and a set of
+uploaded documents $D(x)$.
+
+\textbf{Inputs and outputs.} The inputs are tender forms or tender-notice PDFs,
+bids with documents, search queries, organisation registration documents (NID,
+trade licence, TIN, VAT), payments for platform tokens, and messages. The
+outputs are tender listings and details filtered by the viewer's rights,
+ranked search results, ranked vendor recommendations with reasons, per-bid
+evaluation scores with justifications, awards, contracts, notifications, a
+token ledger, and an audit trail.
+
+\textbf{Properties to guarantee.}
+\begin{enumerate}[label=(G\arabic*)]
+  \item \emph{Access control.} A user may perform an action on a resource only
+        if the resource's organisation, visibility and the user's role allow
+        it. An \textit{Exclusive} tender is visible only to its buyer and to
+        vendors the buyer has enlisted. A bid and its documents are visible
+        only to the submitting vendor and the tender's buyer.
+  \item \emph{Lifecycle integrity.} State transitions follow the tender state
+        machine: bids are accepted only while $t$ is \textit{Published} and
+        $\text{now} < d(t)$, and exactly one bid is accepted per award.
+  \item \emph{Financial consistency.} Token debits and credits are atomic with
+        the actions that cause them, and every balance change appears in an
+        append-only ledger.
+  \item \emph{Tamper evidence.} Any modification, deletion or reordering of a
+        past audit record is detectable.
+  \item \emph{Confidentiality.} Private messages and sensitive documents are
+        readable only by authorised parties.
+\end{enumerate}
+
+\textbf{Quantities to optimise.} The platform should maximise retrieval quality
+(Recall@$k$ and mean reciprocal rank of relevant tenders for a vendor's
+query), the accuracy of fields extracted from tender PDFs, and the usefulness
+of evaluation scores. It should do so while keeping interactive latency low
+(search well under one second) and running within the cost of a single
+commodity server (\Cref{sec:feasibility}).
+
+\textbf{Assumptions.} Tender documents are mostly in English and text-based
+(e-GP notices are generated PDFs). Organisation documents are verified by a
+human platform administrator. Contract signing remains a physical, legal act
+under the Contract Act 1872, so the platform records its confirmation rather
+than executing it. Payment gateway settlement is outside the platform's trust
+boundary.
+
+\textbf{Knowledge required.} The problem draws on database systems (relational
+modelling, transactions and isolation, full-text indexing), information
+retrieval and natural-language processing (dense sentence embeddings,
+approximate nearest-neighbour search, rank fusion), computer security
+(authentication, RBAC, authenticated encryption, cryptographic hash chains and
+Merkle trees), distributed and asynchronous systems (task queues, idempotent
+workers), software engineering (modular architecture, automated testing,
+CI/CD), human--computer interaction, and domain knowledge of procurement
+regulation and practice.
+
+\section{Complexity of the Problem}
+\label{sec:complexity}
+A complex engineering problem must have characteristic P1 and some or all of
+P2--P7 (\Cref{tab:complexity}). P1 requires in-depth knowledge at the level
+of one or more of the knowledge profiles K3--K8 listed in
+\Cref{tab:knowledge-profile}. ProcureNext exhibits all seven.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Complex engineering problem characteristics (P1--P7) and evidence from this project}
+  \label{tab:complexity}
+  \begin{tabularx}{\textwidth}{l>{\hsize=0.8\hsize}Y>{\hsize=1.2\hsize}Y}
+    \toprule
+    Code & Definition & Evidence from this project \\
+    \midrule
+    P1 & \textbf{Depth of knowledge required.} Cannot be resolved without in-depth engineering knowledge at the level of one or more of K3, K4, K5, K6, or K8, which allows a fundamentals-based, first-principles analytical approach. &
+      \textbf{K3:} relational modelling of a 52-table schema and ACID transactions for token debits and bid acceptance; cosine geometry of embeddings. \textbf{K4:} dense retrieval, HNSW/pgvector indexing, reciprocal rank fusion, SHA-256 hash chaining and Merkle roots, AES-GCM. \textbf{K5:} architecture trade-off (monolith vs.\ microservices), asynchronous pipeline design. \textbf{K6:} Docker, CI/CD, cloud deployment. \textbf{K8:} SBERT/MiniLM, RRF, tamper-evident logging and LLM-as-judge literature (\Cref{sec:literature}). \\
+    P2 & \textbf{Range of conflicting requirements.} Involves wide-ranging or conflicting technical, engineering, and other issues. &
+      Transparency vs.\ confidentiality (public listings vs.\ restricted tenders and sealed bids); intelligence vs.\ data privacy (LLMs vs.\ keeping embeddings local); rich features vs.\ single-server budget; automation vs.\ human accountability for awards; openness to SMEs vs.\ strict KYC verification. \\
+    P3 & \textbf{Depth of analysis required.} Has no obvious solution and requires abstract thinking and originality in analysis to formulate suitable models. &
+      No off-the-shelf model scores bids. We formulated a four-component composite with a piecewise financial function and median-based outlier detection (\Cref{sec:detailed-design}). Keyword search alone fails on vocabulary mismatch, and pure vector search loses exact matches, so we designed a thresholded hybrid with rank fusion. \\
+    P4 & \textbf{Familiarity of issues.} Involves infrequently encountered issues. &
+      Parsing Bangladesh e-GP notice layouts; ``muscle power'' interference in physical bid submission; multi-organisation group chats in which both companies' owners must be present; bid-bond and token economics. \\
+    P5 & \textbf{Extent of applicable codes.} Is outside problems encompassed by standards and codes of practice for professional engineering. &
+      The PPA 2006/PPR 2008 govern public, not private, procurement; there is no Bangladeshi standard for private e-tendering, for auditing AI-assisted bid evaluation, or for tamper-evident logs. We adapted e-GP practice, OWASP and ISO/IEC guidance (\Cref{sec:standards}). \\
+    P6 & \textbf{Extent of stakeholder involvement and conflicting requirements.} Involves diverse groups of stakeholders with widely varying needs. &
+      Buyers, vendors (large firms and SMEs), organisation owners vs.\ members, the platform administrator, the industry partner, payment providers and regulators; e.g.\ buyers want maximal vendor information while vendors want their pricing sealed from competitors (\Cref{tab:stakeholders}). \\
+    P7 & \textbf{Interdependence.} Is a high-level problem including many component parts or sub-problems. &
+      Twelve mounted backend modules, a separate ML service, asynchronous workers and a 27-page front end depend on one another: publishing a tender touches access checks, tokens, the ML embedding pipeline, notifications and the audit log in one flow (\Cref{sec:architecture}). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Knowledge profiles referenced by P1}
+  \label{tab:knowledge-profile}
+  \begin{tabularx}{\textwidth}{lY}
+    \toprule
+    Code & Description \\
+    \midrule
+    K3 & A systematic, theory-based formulation of engineering fundamentals required in the engineering discipline. \\
+    K4 & Engineering specialist knowledge that provides theoretical frameworks and bodies of knowledge for the accepted practice areas in the engineering discipline; much is at the forefront of the discipline. \\
+    K5 & Knowledge that supports engineering design in a practice area. \\
+    K6 & Knowledge of engineering practice (technology) in the practice areas in the engineering discipline. \\
+    K8 & Engagement with selected knowledge in the research literature of the discipline. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Project Objectives and Scope}
+\label{sec:objectives}
+
+\subsection*{Objectives}
+The project's objectives are the following verifiable goals.
+\Cref{ch:evaluation} evaluates the system against each one.
+
+\begin{enumerate}[label=\textbf{O\arabic*.}]
+  \item \textbf{Multi-tenant identity and access.} Organisations register with
+        KYC documents that a platform administrator verifies; owners invite
+        members by e-mail and assign one of five roles; protected endpoints
+        enforce role- and organisation-based access (FR-04--FR-06, FR-21).
+  \item \textbf{Complete tender lifecycle.} Buyers draft, publish, edit,
+        cancel and delete tenders, including single-item and multi-lot
+        packages with required-document lists. Expired tenders close
+        automatically (FR-08).
+  \item \textbf{Remote, structured bidding and award.} Vendors submit, update
+        and withdraw bids with documents before the deadline. Buyers compare
+        bids side by side, award one, and complete the resulting contract with
+        mutual reviews (FR-10, FR-11, FR-13, FR-14, FR-16, FR-17).
+  \item \textbf{Intelligent assistance.} (a) Extract structured fields from
+        e-GP-format tender PDFs; (b) provide hybrid semantic search that
+        outperforms keyword search on vocabulary-mismatched queries;
+        (c) recommend vendors with explanations; (d) score bids with an
+        explainable multi-component evaluation (FR-03, FR-09, FR-10, FR-15).
+  \item \textbf{Communication.} Provide encrypted intra-company and
+        tender-scoped inter-company messaging with real-time message
+        delivery and in-app notifications (FR-07).
+  \item \textbf{Accountability.} Log every state-changing request in an
+        append-only, hash-chained audit log whose integrity can be verified
+        on demand (FR-22).
+  \item \textbf{Sustainable economics.} Implement a token (credit) economy with
+        admin-configurable pricing and packages and an append-only transaction
+        ledger (FR-18, FR-20).
+  \item \textbf{Engineering quality.} Reach an automated test suite covering
+        every mounted module, CI on every change, and CI-gated containerised
+        deployment to a cloud host.
+\end{enumerate}
+
+\subsection*{Scope}
+\textbf{Included:} the public portal (about, policies, legal, news, events,
+help, active public tenders); organisation and user onboarding; the buyer,
+vendor and administrator dashboards; the tender, bid, award, contract and
+review workflows; the ML service (PDF parsing, embeddings, bid scoring);
+messaging and notifications; the token economy; the audit subsystem; CI/CD and
+deployment.
+
+\textbf{Excluded:} legally binding digital signature of contracts (contracts
+are signed physically and confirmed in the system, per FR-13); live settlement
+through a licensed payment gateway, since the purchase flow runs in sandbox
+mode until a merchant account is in place; automated NID/TIN verification
+against government APIs (FR-26), which is replaced by manual administrator
+review; dispute management and exportable analytics (FR-23, FR-24), which the
+requirements already marked as tentative; native mobile applications; and
+Bangla-language document processing.
