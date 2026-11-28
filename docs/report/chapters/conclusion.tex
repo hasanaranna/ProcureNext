@@ -13,7 +13,9 @@ beyond it with intelligence and flexibility. Against the objectives of
 \begin{itemize}
   \item \textbf{O1--O3} are met. Organisations onboard with verified KYC
         documents and manage their own members under five roles, with bid
-        documents restricted to the roles the buyer chooses. Buyers run the
+        documents restricted to the roles the buyer chooses. Per-role gating
+        of actions is limited to membership management and document access,
+        so NFR-1 is only partly met. Buyers run the
         full tender lifecycle, including multi-lot packages and automatic
         closing. Vendors bid remotely with documents,
         and every award leads to contract completion and mutual reviews.
@@ -29,11 +31,19 @@ beyond it with intelligence and flexibility. Against the objectives of
         database itself protects from modification.
   \item \textbf{O7} is met in sandbox mode. The token economy breaks even at
         under 1\% of e-GP's monthly peak volume.
-  \item \textbf{O8} is met: 344 passing tests, CI on every change, and
-        CI-gated deployment of a live system on AWS EC2.
+  \item \textbf{O8} is met: 400 passing tests, CI on every change, and
+        CI-gated deployment of a demonstration instance on AWS EC2.
 \end{itemize}
 
-\paragraph{Limitations.} The retrieval benchmark is small and curated. Bid-bond
+\paragraph{Limitations.} The retrieval benchmark is small and curated. Role
+checks cover membership management, tender document-access settings and bid
+documents only; tender publishing, bid submission and acceptance, evaluation
+and token purchase are limited to the user's organisation but not to specific
+roles, and the central RBAC module is not yet wired into the routers. The
+demonstration deployment serves HTTP on port 80 without TLS; HTTPS is part of
+the production deployment the industry partner will set up. Tender
+descriptions longer than about 1{,}000 characters are truncated to the
+embedding model's 256-token window. Bid-bond
 handling, the formal NOA acceptance step and the live payment gateway await a
 licensed financial partner. OTP and 2FA are not yet enabled. The interface and
 document processing are English-only. LLM-based features depend on a hosted
@@ -47,9 +57,10 @@ invitation workflow.
   \item \textbf{Verification in CI:} apply the D6 fixes, and run the schema
         check (\texttt{EXPLAIN} of all SQL against a migrated database) as a
         CI stage; build the tender-invitation workflow for restricted tenders
-        (FR-12); apply the RBAC module's per-role dependencies to every
-        endpoint; consolidate \texttt{init.sql} and the migrations into one
-        versioned migration chain; and serve production over HTTPS.
+        (FR-12); apply the RBAC module's per-role dependencies to the tender,
+        bid and payment routes; consolidate \texttt{init.sql} and the migrations into one
+        versioned migration chain; serve the production deployment over HTTPS; and
+        chunk long descriptions before embedding.
   \item \textbf{Financial completion:} go live with SSLCommerz; implement bid
         bonds and the NOA acceptance step with an escrow or bank partner
         (FR-11, FR-19, FR-25).

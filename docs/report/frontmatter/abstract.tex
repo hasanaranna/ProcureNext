@@ -25,8 +25,8 @@ archives, and a usage-based token economy funds the platform.
 
 The system is built as a FastAPI modular monolith with a stateless Python ML
 service, PostgreSQL with pgvector, Celery and Redis, and a Next.js front end.
-It is deployed with Docker on AWS EC2 through a CI-gated GitHub Actions
-pipeline, and 344 automated backend tests pass. In experiments, the parser
+A demonstration instance is deployed with Docker on AWS EC2 through a
+CI-gated GitHub Actions pipeline, and 400 automated backend tests pass. In experiments, the parser
 recovered 27 of 30 fields exactly from three real e-GP notices. On a 25-query
 retrieval benchmark, keyword search returned nothing for 12 queries, while the
 deployed hybrid search ranked a relevant tender first for all 25 (MRR 1.00

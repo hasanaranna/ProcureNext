@@ -132,9 +132,10 @@ responsibility, requirements and main interactions.
   \item \textbf{PCI DSS:} the purchase flow never collects card data.
   \item \textbf{Data protection:} all files live in a private storage
         bucket. KYC documents are shown to administrators through signed URLs
-        that expire after one hour. Bid documents are streamed through the API
-        only to the submitting vendor and the tender's buyer, and within the
-        buyer's organisation only to the roles listed for that document.
+        that expire after one hour. Bid documents are released through
+        one-hour signed URLs, issued only after the API has checked that the
+        caller is the submitting vendor or the tender's buyer and, within the
+        buyer's organisation, holds one of the roles listed for that document.
         Unregistered users see published tender notices, but no documents,
         bids or bidders.
   \item \textbf{Health and safety:} the platform's main safety contribution is
@@ -251,13 +252,16 @@ decisions:
   \label{fig:erd-platform}
 \end{figure}
 
+\clearpage
 \subsection{Tender lifecycle}
 \Cref{fig:statemachine} shows the tender state machine that guarantees G2.
 Publishing debits the buyer's tokens in the same transaction as the state
 change. A Celery beat job runs hourly and moves every \textit{Published}
 tender past its deadline to \textit{Closed}. Accepting a bid atomically marks
 it \textit{Accepted}, rejects all other pending bids, creates the award, and
-sets the tender to \textit{Awarded}.
+sets the tender to \textit{Awarded}. A buyer can cancel a tender while it is
+a draft or published. The \textit{Completed} state belongs to the contract
+created at award (\texttt{contracts.status}), not to the tender.
 
 \begin{figure}[htbp]
 \centering
@@ -269,17 +273,18 @@ sets the tender to \textit{Awarded}.
 \node[st, right=of p] (c) {Closed};
 \node[st, right=of c] (a) {Awarded};
 \node[st, below=of p] (x) {Cancelled};
-\node[st, below=of a] (k) {Contract\\completed};
+\node[st, below=of a, dashed, fill=white] (k) {Contract\\completed};
 \draw[arr] (d) -- node[lbl, above] {publish\\(debit tokens)} (p);
 \draw[arr] (p) -- node[lbl, above] {deadline\\(Celery beat)} (c);
 \draw[arr] (c) -- node[lbl, above] {accept bid} (a);
 \draw[arr] (p) to[bend left=35] node[lbl, above] {accept bid} (a);
-\draw[arr] (p) -- node[lbl, right] {withdraw} (x);
-\draw[arr] (a) -- node[lbl, right] {complete +\\reviews} (k);
+\draw[arr] (p) -- node[lbl, right] {cancel} (x);
+\draw[arr] (d) |- node[lbl, below, pos=0.75] {cancel} (x);
+\draw[arr, dashed] (a) -- node[lbl, right] {complete +\\reviews} (k);
 \draw[arr] (d) edge[loop above] node[lbl] {edit} (d);
 \draw[arr] (p.south west) ++(0.25,0) to[out=250,in=180,looseness=1.6] node[lbl, left] {edit (no bids)} ++(0.2,-0.75) to[out=0,in=290,looseness=1.2] ([xshift=0.65cm]p.south west);
 \end{tikzpicture}
-\caption{Tender state machine}
+\caption{Tender state machine. The dashed node is a state of the contract created at award, not of the tender.}
 \label{fig:statemachine}
 \end{figure}
 
@@ -287,13 +292,14 @@ sets the tender to \textit{Awarded}.
 Interaction diagrams were drawn for nine key flows (master-account
 registration, role assignment, buy and refund credits, publish tender, bid,
 accept bid, send and accept NOA). \Cref{fig:collab} shows the bid-submission
-flow: documents go to object storage, parsing is queued, and both parties are
-notified asynchronously.
+flow as designed in the analysis phase. In the implementation, documents are
+uploaded to object storage by a background task, and the buyer is notified
+in-app and by e-mail.
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.85\textwidth]{collab_bid.png}
-  \caption{Collaboration diagram for bid submission}
+  \caption{Analysis-phase collaboration diagram for bid submission}
   \label{fig:collab}
 \end{figure}
 
@@ -325,7 +331,7 @@ recommendation service computes
 \end{equation}
 where $c = 1$ if $v$ has bid in $t$'s category before (else $0.15$),
 $\bar{r}$ is its average mutual-review rating (default $3$), $e = 1$ if the
-buyer has enlisted $v$, and $z = 1$ if certifications are on file (else
+buyer has enlisted $v$ (else $0$), and $z = 1$ if certifications are on file (else
 $0.35$). Every non-trivial factor also produces a human-readable reason
 (e.g.\ ``High mutual satisfaction rating (4.6/5.0 stars)''), and the top 15
 are returned to the \emph{Recommended Sellers} tab of the buyer's tender
@@ -394,7 +400,7 @@ are not merely detectable, they are rejected.
   \item \textbf{Vector storage:} one 384-dimensional float32 embedding is
         $384 \times 4 = 1{,}536$ bytes. $10^5$ tenders need about 147\,MiB
         of vectors, which fits comfortably in the 16\,GB node's RAM
-        together with an HNSW index. The first design used 768 dimensions,
+        together with an HNSW index once one is added. The first design used 768 dimensions,
         which would double this; the refinement below reduced it.
   \item \textbf{Embedding throughput:} measured median latency is 28\,ms for
         a 2{,}000-character description (\Cref{sec:investigation}), so one
@@ -431,12 +437,16 @@ The design was verified and refined through prototypes and measurement:
   \item \textbf{768 $\rightarrow$ 384 dimensions.} The schema initially
         reserved \texttt{VECTOR(768)}. Choosing \texttt{all-MiniLM-L6-v2}
         for CPU efficiency led to a migration to \texttt{VECTOR(384)},
-        halving vector memory.
-  \item \textbf{Outlier detection: IQR $\rightarrow$ median fence.} With only
-        a few bids per tender, the quartile fence was dragged down by one
-        legitimately cheaper bid and masked a true low-ball. Comparing each
-        bid to half of the median is robust at small sample sizes; this was
-        verified on the worked example in \Cref{tab:finexample}.
+        halving vector memory. Only tender embeddings were migrated; the two
+        remaining 768-d columns (\texttt{organizations.org\_embedding} and
+        \texttt{vendor\_performance.embedding}) are legacy and unused.
+  \item \textbf{Outlier detection: IQR $\rightarrow$ median fence.} With
+        fewer than about eight bids, quartile estimates are unstable and
+        depend on the interpolation method. With exclusive (lower-half)
+        quartiles, for example, the fence for the worked example in
+        \Cref{tab:finexample} falls to $-3.1$ lakh and the 4.8-lakh bid
+        escapes. Comparing each bid to half of the median does not depend on
+        such choices and stays robust at small sample sizes.
   \item \textbf{Similarity ceiling for semantic search.} Without a distance
         threshold, the vector arm always returns 50 ``nearest'' tenders, even
         for unrelated queries. The $\delta<0.8$ ceiling was added and
@@ -515,10 +525,13 @@ by e-mail (Gmail SMTP) with expiring invitation tokens and assign
 \textit{Owner}, \textit{ProcurementOfficer}, \textit{Finance},
 \textit{Viewer} or \textit{TenderReceiver}. Only Owners can invite members,
 change roles or cancel invitations, and every tender and bid operation is scoped
-to the user's organisation. A reusable RBAC module (\texttt{core/permissions.py})
-packages role checks as FastAPI dependencies grouped by capability (tender
-managers, bid submitters, finance, organisation admins); it is unit-tested and
-is the basis for extending per-role gating to every endpoint.
+to the user's organisation. Current role checks are written inline per route:
+Owner-only membership management, creator-or-Owner control of tender
+document-access settings, and per-document role lists on bid files. A central
+RBAC module (\texttt{core/permissions.py}), which packages role checks as
+FastAPI dependencies grouped by capability (tender managers, bid submitters,
+finance, organisation admins), is implemented and unit-tested but not yet wired
+into the routers.
 
 \paragraph{Role-scoped bid documents.} When creating a tender, the buyer lists
 the documents each bidder must upload and, for each one, which of its own
@@ -532,7 +545,7 @@ tender creator or owner can change the list later.
 with procurement nature and method, budget range, eligibility, required
 documents, key dates and visibility. They can save drafts, publish (debiting
 tokens), edit (freely as a draft; while published only if there are no bids),
-withdraw, or delete. \emph{Import from PDF} uploads an e-GP-style notice; a
+cancel, or delete. \emph{Import from PDF} uploads an e-GP-style notice; a
 Celery task sends it to the ML service, which returns structured fields and an
 embedding that pre-fill the form.
 
@@ -568,7 +581,7 @@ same transaction as the action that caused it.
   \item \textbf{Code review.} Integration happened through pull requests,
         most of which were merged by a teammate after review; merges were
         spread across all five members (\Cref{sec:collaboration}).
-  \item \textbf{Testing.} 37 test modules and 346 test cases across every
+  \item \textbf{Testing.} 38 test modules and 402 test cases across every
         mounted module, including audit tamper detection and the RBAC module.
   \item \textbf{Continuous integration.} Every push and pull request to
         \texttt{main} runs the full pytest suite and a TypeScript type-check
@@ -582,16 +595,22 @@ same transaction as the action that caused it.
 \section{Deployment}
 \label{sec:deployment}
 
-\paragraph{Environment.} Production runs on a single AWS EC2 Linux instance
-with Docker Compose (\texttt{docker-compose.prod.yml}) and five containers:
+\paragraph{Environment.} The demonstration deployment runs on a single AWS EC2
+\texttt{t3.micro} instance (2 vCPU, 1\,GiB RAM, 25\,GB gp3 volume, Ubuntu 22.04,
+region \texttt{ap-southeast-1}), provisioned with Terraform, with Docker Compose (\texttt{docker-compose.prod.yml}) and five containers:
 \texttt{frontend} (Next.js production build, exposed on port 80),
 \texttt{backend} (Uvicorn/FastAPI), \texttt{ml} (ML service with a persistent
 Hugging Face model cache), \texttt{celery\_worker} (worker plus beat
 scheduler), and \texttt{redis}. Only the front end is exposed publicly; the
 back end, ML service and Redis are reachable only on the internal Docker
 network. PostgreSQL is hosted on Supabase (managed, with automated backups),
-reached through \texttt{DATABASE\_URL}. Uploaded files persist in a named
-Docker volume.
+reached through \texttt{DATABASE\_URL}. Uploads are staged in a shared Docker
+volume and moved by the Celery worker to a private Supabase Storage bucket.
+This instance exists only to demonstrate the system, and no real users use
+it. It serves HTTP on port 80, and TLS termination is not configured. The
+production deployment, including HTTPS, will be set up by the industry partner
+(or by the team at the partner's request) once the system is finalised; the
+4-OCPU node of \Cref{tab:budget} is the reference plan for it.
 
 \paragraph{Configuration and release.} Secrets (database URL, JWT key,
 message-encryption key, SMTP and LLM credentials) live in \texttt{.env} files

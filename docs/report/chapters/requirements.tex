@@ -10,7 +10,7 @@
 their expectations conflict. Resolving these conflicts drove several design
 decisions.
 
-\begin{table}[htbp]
+\begin{table}[H]
   \centering
   \small
   \caption{Stakeholders, expectations and conflicts}
@@ -151,16 +151,16 @@ that apply, why each applies, and how the design complies.
   ICT Act 2006 (amended 2013)~\cite{ictact2006} & Legal recognition of electronic records; offences of unauthorised access & Electronic audit records with integrity proofs; access control and logging. \\
   Contract Act 1872 & Formation of binding contracts & Platform records award and contract confirmation; signature happens physically (FR-13). \\
   VAT and SD Act 2012; Income Tax law; trade-licence rules & Legitimacy of businesses & KYC documents (trade licence, TIN, VAT/BIN) required from the master account and verified by an administrator before trading. \\
-  Cyber Security Act 2023 and data-protection principles~\cite{gdpr2016} & Protection of personal data (NID, phone, e-mail) & Data minimisation, authorised access to documents, encrypted messages, no sale or sharing of data; GDPR principles used as the benchmark in the absence of a comprehensive enacted Bangladeshi data-protection statute. \\
+  Data-protection principles (GDPR as benchmark)~\cite{gdpr2016} & Protection of personal data (NID, phone, e-mail) & Data minimisation, authorised access to documents, encrypted messages, no sale or sharing of data, with GDPR principles used as the design benchmark. \\
   OWASP Top 10 (2021) and ASVS~\cite{owasp2021,owaspasvs} & Web-application security baseline & Parameterised SQL (asyncpg) against injection (A03); bcrypt and JWT expiry against broken authentication (A07); authentication on every non-public endpoint, organisation-scoped queries and owner-only management actions against broken access control (A01); secrets in environment files, never committed (A05); audit logging (A09). \\
   NIST SP 800-63B~\cite{nist80063b} & Password and authenticator management & bcrypt hashing with per-password salt; single-use, 30-minute password-reset tokens from a CSPRNG; generic response to avoid account enumeration. \\
   NIST SP 800-38D / FIPS 180-4~\cite{nist80038d,fips1804} & Authenticated encryption; secure hashing & AES-256-GCM for stored messages; SHA-256 for audit hash chains and Merkle roots. \\
-  RFC 7519 (JWT)~\cite{rfc7519} & Token-based session format & Signed access tokens (60\,min) and refresh tokens (7\,days) in HttpOnly cookies. \\
+  RFC 7519 (JWT)~\cite{rfc7519} & Token-based session format & Signed access tokens (60\,min) and refresh tokens (7\,days) in HttpOnly cookies; the cookie \texttt{Secure} flag is switched on once the deployment is served over HTTPS (the demonstration deployment uses HTTP; \Cref{sec:deployment}). \\
   PCI DSS scope minimisation~\cite{pcidss} & Card payments & No card data touches our servers; payments go through a hosted gateway with server-side validation. \\
   WCAG 2.1 AA~\cite{wcag21} & Accessibility of the web UI & Semantic HTML, keyboard-operable components, sufficient contrast in the enterprise theme, text labels for icons (\Cref{sec:equity}). \\
   ISO/IEC 25010~\cite{iso25010} & Software product quality model & NFRs in \Cref{tab:nfr} organised along its characteristics (security, performance efficiency, reliability, usability, maintainability). \\
   ISO/IEC 27001:2022~\cite{iso27001} & Information-security controls & Informed our controls on access control, logging, cryptography and secure development; formal certification is out of scope. \\
-  ACM / IEEE / IEB codes of ethics~\cite{acm2018code,ieee_code} & Professional conduct & See \Cref{sec:codes}. \\
+  ACM / IEEE / IEB codes of ethics~\cite{acm2018code,ieee_code,ieb_code} & Professional conduct & See \Cref{sec:codes}. \\
   \bottomrule
 \end{longtable}
 

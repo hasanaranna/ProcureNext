@@ -77,14 +77,14 @@ retrieval and explainable evaluation support, while keeping humans responsible
 for every award decision.
 
 \textbf{Entities.} Let $\mathcal{O}$ be the set of organisations, each with a
-type in $\{\textit{Buyer}, \textit{Vendor}, \textit{Both}\}$ and a
+type in $\{\textit{Buyer}, \textit{Vendor}\}$ and a
 verification state in $\{\textit{Pending}, \textit{Verified}, \textit{Rejected}\}$.
 Let $\mathcal{U}$ be the set of users; each user $u$ belongs to at most one
 organisation with a role $r(u) \in \{\textit{Owner}, \textit{ProcurementOfficer},
 \textit{Finance}, \textit{Viewer}, \textit{TenderReceiver}\}$. A tender $t \in \mathcal{T}$ has a buyer
 $b(t) \in \mathcal{O}$, text (title, description, eligibility), budget bounds
 $[\beta_{\min}, \beta_{\max}]$, a deadline $d(t)$, a visibility
-$v(t) \in \{\textit{Public}, \textit{Restricted}\}$, a set of required
+$v(t) \in \{\textit{Public}, \textit{Restricted}, \textit{Exclusive}\}$, a set of required
 documents $R(t)$, optional lots, and a state in
 $\{\textit{Draft}, \textit{Published}, \textit{Closed}, \textit{Awarded},
 \textit{Cancelled}\}$. A bid $x \in \mathcal{B}$ links a vendor organisation to
@@ -104,7 +104,8 @@ token ledger, and an audit trail.
   \item \emph{Access control.} A user may perform an action on a resource only
         if the resource's organisation, visibility and the user's role allow
         it. An \textit{Exclusive} tender is visible only to its buyer and to
-        vendors the buyer has enlisted. A bid and its documents are visible
+        vendors the buyer has enlisted, and a \textit{Restricted} tender only
+        to its buyer and to vendors the buyer invites. A bid and its documents are visible
         only to the submitting vendor and the tender's buyer.
   \item \emph{Lifecycle integrity.} State transitions follow the tender state
         machine: bids are accepted only while $t$ is \textit{Published} and
@@ -159,7 +160,7 @@ of one or more of the knowledge profiles K3--K8 listed in
     Code & Definition & Evidence from this project \\
     \midrule
     P1 & \textbf{Depth of knowledge required.} Cannot be resolved without in-depth engineering knowledge at the level of one or more of K3, K4, K5, K6, or K8, which allows a fundamentals-based, first-principles analytical approach. &
-      \textbf{K3:} relational modelling of a 52-table schema and ACID transactions for token debits and bid acceptance; cosine geometry of embeddings. \textbf{K4:} dense retrieval, HNSW/pgvector indexing, reciprocal rank fusion, SHA-256 hash chaining and Merkle roots, AES-GCM. \textbf{K5:} architecture trade-off (monolith vs.\ microservices), asynchronous pipeline design. \textbf{K6:} Docker, CI/CD, cloud deployment. \textbf{K8:} SBERT/MiniLM, RRF, tamper-evident logging and LLM-as-judge literature (\Cref{sec:literature}). \\
+      \textbf{K3:} relational modelling of a 52-table schema and ACID transactions for token debits and bid acceptance; cosine geometry of embeddings. \textbf{K4:} dense retrieval, pgvector similarity search (HNSW indexing planned), reciprocal rank fusion, SHA-256 hash chaining and Merkle roots, AES-GCM. \textbf{K5:} architecture trade-off (monolith vs.\ microservices), asynchronous pipeline design. \textbf{K6:} Docker, CI/CD, cloud deployment. \textbf{K8:} SBERT/MiniLM, RRF, tamper-evident logging and LLM-as-judge literature (\Cref{sec:literature}). \\
     P2 & \textbf{Range of conflicting requirements.} Involves wide-ranging or conflicting technical, engineering, and other issues. &
       Transparency vs.\ confidentiality (public listings vs.\ restricted tenders and sealed bids); intelligence vs.\ data privacy (LLMs vs.\ keeping embeddings local); rich features vs.\ single-server budget; automation vs.\ human accountability for awards; openness to SMEs vs.\ strict KYC verification. \\
     P3 & \textbf{Depth of analysis required.} Has no obvious solution and requires abstract thinking and originality in analysis to formulate suitable models. &
@@ -204,7 +205,10 @@ The project's objectives are the following verifiable goals.
   \item \textbf{Multi-tenant identity and access.} Organisations register with
         KYC documents that a platform administrator verifies; owners invite
         members by e-mail and assign one of five roles; protected endpoints
-        enforce role- and organisation-based access (FR-04--FR-06, FR-21).
+        enforce authentication and organisation-scoped access, and role-based
+        checks are written inline in the routes for membership management
+        (Owner only), tender document-access settings (creator or Owner) and
+        per-document visibility of bid files (FR-04--FR-06, FR-21).
   \item \textbf{Complete tender lifecycle.} Buyers draft, publish, edit,
         cancel and delete tenders, including single-item and multi-lot
         packages with required-document lists. Expired tenders close
