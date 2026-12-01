@@ -47,33 +47,34 @@ embeddings.
 \node[mod] (m10) at (8.2,-5.15) {notifications};
 \node[mod] (m11) at (-0.6,-6.0) {admin};
 \node[mod] (m12) at (1.6,-6.0) {audit};
-\node[mod, fill=orange!12, minimum width=6.45cm] (core) at (6.0,-6.0) {core: RBAC $\cdot$ JWT $\cdot$ DB pool $\cdot$ security};
-\node[font=\sffamily\scriptsize] (mw) at (3.8,-6.65) {Middleware: CORS $\to$ request logging $\to$ audit (transactional outbox)};
+\node[mod, fill=orange!12, minimum width=6.45cm] (core) at (6.0,-6.0) {core: JWT $\cdot$ bcrypt $\cdot$ DB connection $\cdot$ startup DDL};
+\node[font=\sffamily\scriptsize] (mw) at (3.8,-6.65) {Middleware (outer to inner): rate limit (auth) $\to$ request logging $\to$ audit (outbox) $\to$ CORS};
 \begin{scope}[on background layer]
 \node[draw, thick, rounded corners=3pt, fill=green!5, fit=(bt)(m1)(m10)(core)(mw), inner sep=5pt] (be) {};
 \end{scope}
 \draw[darr] (fe.south) -- node[lbl, right] {REST / JSON, WebSocket} (fe.south|-be.north);
 % right column
-\node[box, fill=gray!10, minimum width=3.4cm] (smtp) at (13.5,-0.2) {SMTP e-mail\\\scriptsize invitations $\cdot$ password reset};
-\node[box, fill=gray!10, minimum width=3.4cm] (llm) at (13.5,-1.9) {Groq LLM API\\\scriptsize optional, with fallback};
+\node[box, fill=gray!10, minimum width=3.4cm] (smtp) at (13.5,-9.75) {SMTP e-mail\\\scriptsize invitations $\cdot$ resets $\cdot$ workflow};
+\node[box, fill=gray!10, minimum width=3.4cm] (llm) at (13.5,-1.9) {Groq LLM API\\\scriptsize field extraction $\cdot$ rubric scoring};
 \node[box, fill=purple!7, minimum width=3.4cm, minimum height=2.6cm] (ml) at (13.5,-5.15)
   {\textbf{ML service}\\(FastAPI, stateless)\\[3pt]\scriptsize PDF text extraction\\\scriptsize LLM + rule parser\\\scriptsize MiniLM-L6 embeddings\\\scriptsize bid scoring};
 \draw[arr, dashed] (ml) -- (llm);
 \draw[darr] (be.east|-ml.west) -- node[lbl, above] {HTTP} (ml.west);
-\draw[arr] (be.north east) ++(0,-0.35) coordinate (s) -- (s-|10.6,0) |- (smtp.west);
 % infrastructure
-\node[box, fill=yellow!10, minimum width=3.0cm] (redis) at (0,-8.7) {Redis\\\scriptsize broker $\cdot$ results};
-\node[box, fill=yellow!10, minimum width=3.8cm] (celery) at (4.0,-8.7) {Celery worker + beat\\\scriptsize PDF jobs $\cdot$ evaluation $\cdot$ auto-close};
+\node[box, fill=yellow!10, minimum width=3.0cm] (redis) at (0,-8.7) {Redis\\\scriptsize broker $\cdot$ results $\cdot$ rate limits};
+\node[box, fill=yellow!10, minimum width=3.8cm] (celery) at (4.0,-8.7) {Celery worker + beat\\\scriptsize e-mail $\cdot$ file upload $\cdot$ PDF import\\\scriptsize evaluation $\cdot$ auto-close};
 \node[box, fill=cyan!8, minimum width=3.2cm] (obj) at (9.0,-8.7) {Object storage\\\scriptsize tender, bid \& KYC files};
-\node[box, fill=cyan!8, minimum width=5.0cm, minimum height=1.3cm] (db) at (4.0,-10.6) {\textbf{PostgreSQL 17 + pgvector}\\\scriptsize 52 tables $\cdot$ GIN full-text $\cdot$ vector(384)\\\scriptsize hash-chained audit log};
+\node[box, fill=cyan!8, minimum width=5.0cm, minimum height=1.3cm] (db) at (4.0,-11.0) {\textbf{PostgreSQL 17 + pgvector}\\\scriptsize 52 tables $\cdot$ GIN full-text $\cdot$ vector(384)\\\scriptsize hash-chained audit log};
 \draw[arr] (be.south-|redis) -- (redis);
 \draw[arr] (redis) -- (celery);
 \draw[arr] (celery) -- (db);
+\draw[arr] (celery) -- (obj);
+\draw[arr] ([xshift=1.4cm]celery.south) |- (smtp.west);
 \draw[darr] (6.2,0|-be.south) -- (6.2,0|-db.north);
 \draw[darr] (be.south-|obj) -- (obj);
 \draw[arr] (celery.north) ++(1.0,0) coordinate (c) -- (c|-0,-7.6) -- node[lbl, above, pos=0.8] {HTTP (async jobs)} (13.5,-7.6) -- (ml.south);
 \end{tikzpicture}}
-\caption{ProcureNext system architecture as deployed. Solid arrows are synchronous calls; the dashed LLM call is optional, with a deterministic fallback.}
+\caption{ProcureNext system architecture as deployed. Single-headed arrows point from caller to callee. The API queues background jobs (e-mail, file upload, PDF import, bid evaluation) in Redis, and the Celery worker runs them asynchronously; beat schedules the hourly auto-close. The dashed arrow is the hosted LLM call: field extraction falls back to a rule parser, and a failed rubric call marks the bid \emph{needs review}.}
 \label{fig:architecture}
 \end{figure}
 
@@ -93,25 +94,28 @@ responsibility, requirements and main interactions.
   \texttt{organi\-zations} & Master-account sign-up with KYC files, unique join code, member invitations by e-mail, role changes, enlisted-vendor lists, public profiles, org search & 04, 06, 12 & admin, storage, notifications \\
   \texttt{users} & Own profile, password change, personal NID documents & 05, 06 & auth, storage \\
   \texttt{admin} & Verify pending master accounts and documents; token pricing and packages & 20, 21 & organizations, payments \\
-  \texttt{tenders} & Draft/publish/edit/cancel/delete; lots and required documents; PDF import job; public and seller listings with visibility filter; vendor recommendations; auto-close & 02, 08, 09, 12, 15 & ML service, Celery, payments, notifications \\
+  \texttt{tenders} & Draft/publish/edit/cancel/delete; lots and required documents; PDF import job; public and vendor listings with visibility filter; vendor recommendations; auto-close & 02, 08, 09, 12, 15 & ML service, Celery, payments, notifications \\
   \texttt{search} & Hybrid full-text + semantic search with RRF & 03, 15 & ML service, tenders \\
   \texttt{bids} + evaluation & Submit/update/withdraw bids with documents; buyer comparison; accept bid and award; AI evaluation runs & 10, 11, 16, 17 & payments, ML service, Celery, notifications \\
-  \texttt{contracts} & Contract completion; mutual buyer$\leftrightarrow$seller reviews and reputation & 13, 14 & bids, organizations \\
-  \texttt{payments} & Token balance, packages, purchase, append-only ledger & 18, 20, 25 & tenders, bids, admin \\
+  \texttt{contracts} & Contract completion; mutual buyer$\leftrightarrow$vendor reviews and reputation & 13, 14 & bids, organizations \\
+  \texttt{payments} & Token balance, packages, purchase (simulated gateway), append-only ledger & 18, 20, 25 & tenders, bids, admin \\
   \texttt{messaging} & Encrypted DMs, intra-company groups, tender-scoped inter-company rooms; members/admin management; WebSocket delivery & 07 & notifications \\
   \texttt{notifi\-cations} & In-app notifications, unread counts, read/delete & 07 & all workflow modules \\
-  \texttt{audit} & Transactional outbox, hash chain, integrity verification, Merkle archives, entity trails & 22 & middleware, admin \\
-  \texttt{core} & RBAC dependencies, security utilities, DB pool, pagination, exceptions & all & all \\
+  \texttt{audit} & Audit outbox, hash chain, integrity verification, Merkle archiving task, entity trails & 22 & middleware, admin \\
+  \texttt{core} & Security utilities (JWT, bcrypt), per-request database connection, idempotent start-up DDL; RBAC dependency module (unit-tested, not yet wired into the routers) & all & all \\
   ML service & PDF text extraction, LLM/rule field extraction, embeddings, bid scoring & 03, 08, 09, 10 & tenders, search, bids \\
   Front end & 27 pages: public portal, sign-up flows, buyer/vendor/admin dashboards, tender and bid workspaces, messaging & all & backend via proxy \\
   \bottomrule
 \end{longtable}
 
 \subsection{How standards and safety shaped the design}
+The standards and codes listed in \Cref{sec:standards} shaped the design as
+follows.
 \begin{itemize}
-  \item \textbf{OWASP A01 (access control):} every non-public endpoint
-        requires an authenticated user, and administrator endpoints require an
-        administrator token. Queries are scoped to the caller's organisation:
+  \item \textbf{OWASP A01 (access control)~\cite{owasp2021}:} except for two PDF-import
+        helper endpoints (form-field extraction and job-status polling), every
+        non-public endpoint requires an authenticated user, and administrator
+        endpoints require an administrator token. Queries are scoped to the caller's organisation:
         a buyer can read or act on bids only for its own tenders, and a vendor
         only on its own bids. Owner-only checks protect member, role and
         invitation management and inter-company channel membership. A single
@@ -121,56 +125,76 @@ responsibility, requirements and main interactions.
   \item \textbf{OWASP A03 (injection):} all SQL uses asyncpg positional
         parameters; dynamic query parts are assembled from whitelisted
         fragments only.
-  \item \textbf{NIST 800-63B and RFC 7519:} bcrypt password hashes; short-lived
-        access and refresh tokens held in HttpOnly cookies set by the Next.js
-        proxy (the access token is handed to client code only transiently,
-        through a server route, to open the WebSocket); single-use,
-        30-minute reset tokens.
-  \item \textbf{NIST 800-38D and FIPS 180-4:} message bodies are encrypted
+  \item \textbf{NIST 800-63B~\cite{nist80063b} and RFC 7519~\cite{rfc7519}:} bcrypt password hashes; a
+        60-minute access token and a 7-day refresh token, set as HttpOnly
+        cookies by the Next.js proxy (the access-token cookie lasts 30
+        minutes, and a server route hands the access token to client code to
+        open the WebSocket); single-use, 30-minute reset tokens. The login and
+        registration responses also return the tokens in the body, and a few
+        pages keep a copy in browser storage; moving these pages to
+        cookie-only use is planned.
+  \item \textbf{NIST 800-38D~\cite{nist80038d} and FIPS 180-4~\cite{fips1804}:} message bodies are encrypted
         with AES-256-GCM before storage, and audit records are
         SHA-256-chained.
-  \item \textbf{PCI DSS:} the purchase flow never collects card data.
+  \item \textbf{PCI DSS~\cite{pcidss}:} no card data is handled. Token purchase currently
+        runs against a simulated gateway (transaction IDs are generated
+        locally); SSLCommerz integration is pending a merchant account.
   \item \textbf{Data protection:} all files live in a private storage
-        bucket. KYC documents are shown to administrators through signed URLs
-        that expire after one hour. Bid documents are released through
-        one-hour signed URLs, issued only after the API has checked that the
-        caller is the submitting vendor or the tender's buyer and, within the
-        buyer's organisation, holds one of the roles listed for that document.
-        Unregistered users see published tender notices, but no documents,
-        bids or bidders.
+        bucket and are released only through signed URLs that expire after
+        one hour. KYC documents are visible to administrators and, for
+        counterparty due diligence, to registered organisations viewing the
+        profile. Bid documents are released only after the API has checked
+        that the caller belongs to the submitting vendor or the tender's buyer
+        and holds one of the roles listed for that document. Unregistered
+        users see the list of published tenders, but no documents, bids or
+        bidders.
   \item \textbf{Health and safety:} the platform's main safety contribution is
-        removing the need to physically deliver bids, which eliminates the
-        risk of intimidation at tender boxes (\Cref{sec:society}).
+        removing the need to physically deliver bids, which reduces the risk
+        of intimidation at tender boxes (\Cref{sec:society}).
 \end{itemize}
 
 \section{Design Refinement and Simulation}
 \label{sec:detailed-design}
+
+This section refines the functional design of \Cref{sec:architecture} into
+use cases and data flows, the data model, the tender lifecycle, interactions
+and the core algorithms. The design calculations (\Cref{sec:design-calcs})
+size storage, throughput and the request budget. No separate simulation model
+was built. Instead, experiments E1--E5 (\Cref{sec:investigation}) run the
+implemented components on test data and serve as simulation-style
+validation. Two of the design refinements listed at the end of this section
+were checked this way: the similarity ceiling (E3) and the median-fence
+outlier rule (E5).
 
 \subsection{Use cases and data flow}
 \Cref{fig:usecase} shows the formal use-case model produced in the analysis
 phase. \Cref{fig:dfd0,fig:dfd1} show the context-level and level-1 data-flow
 diagrams. The level-1 DFD decomposes the system into four processes:
 user/organisation verification, tender management with ML search, bidding and
-evaluation, and financials. These became module boundaries.
+evaluation, and financials. These became module boundaries. The diagrams
+record the analysis-phase baseline. Some of its flows were deferred and are not
+part of this release: bid-bond holds and refunds, bank-deposit proof,
+payment-gateway callbacks, NOA acceptance, disputes, and SMS/OTP
+(\Cref{sec:revisions}).
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{use_case.png}
-  \caption{Use-case diagram (actors: unregistered user, registered user, buyer, seller, payment gateway, OTP provider)}
+  \caption{Use-case diagram (analysis phase; actors: unregistered user, registered user, buyer, vendor (labelled ``seller''), payment gateway, OTP provider)}
   \label{fig:usecase}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{dfd0.png}
-  \caption{Level-0 (context) data-flow diagram}
+  \caption{Level-0 (context) data-flow diagram (analysis phase)}
   \label{fig:dfd0}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.92\textwidth]{dfd1.png}
-  \caption{Level-1 data-flow diagram}
+  \caption{Level-1 data-flow diagram (analysis phase)}
   \label{fig:dfd1}
 \end{figure}
 
@@ -180,13 +204,18 @@ The implemented schema is defined by \texttt{init.sql} together with the
 versioned migration scripts that followed it (tokens and pricing, token
 packages, 384-dimensional embeddings and eligibility, smart bid evaluation,
 packaged lots and mutual reviews, the redesigned notifications table, and the
-full-text search column). Applying them in order to an empty local PostgreSQL~16 +
+full-text search column). The API also runs idempotent DDL at start-up
+(\texttt{core/db.py}), which creates the notifications, password-reset and
+full-text objects if they are missing and adds the \textit{Exclusive}
+visibility and \textit{Banned} user-status values. Applying all of these in
+order to an empty local PostgreSQL~16 +
 pgvector test instance yields \textbf{52 tables}. Production runs the same
 schema on PostgreSQL~17.6 with pgvector~0.8 (Supabase); the schema and queries
 use no feature that differs between these two versions. To confirm that the schema and the
-code agree, we ran \texttt{EXPLAIN} on every static SQL statement in the
+code agree, we ran \texttt{EXPLAIN} on all 325 static SQL statements in the
 backend against this database, and checked the column list of every
-\texttt{INSERT} and \texttt{UPDATE} (\Cref{sec:revisions}).
+\texttt{INSERT} and \texttt{UPDATE}. 320 statements and all column lists
+passed; the remaining fixes are listed in D6 (\Cref{sec:revisions}).
 
 \Cref{fig:erd-identity,fig:erd-tendering,fig:erd-award,fig:erd-platform} show
 the schema by domain. They were generated directly from the migrated database's catalogue,
@@ -194,10 +223,11 @@ so every column, primary key and foreign key shown is the implemented one.
 Tables drawn with a dashed border are \emph{reserved}: they are defined and
 read by the code, but are populated only by features planned for the next
 release (bid securities, per-lot bid items, tender invitations, stored vendor
-suggestions and the legacy performance table). Eleven further tables from the
-analysis-phase design, namely an earlier notification model and earlier chat
-tables, were superseded by the \texttt{notifications} table and the unified
-\texttt{message\_threads}/\texttt{messages} model and are not drawn. The
+suggestions and the legacy performance table). Eleven further tables are not
+drawn: three tables of an earlier notification model and seven earlier chat
+tables, superseded by the \texttt{notifications} table and the unified
+\texttt{message\_threads}/\texttt{messages} model, and the unused
+\texttt{credit\_discounts} table. The
 analysis-phase ERD is kept in \Cref{app:erd-analysis} for comparison. Key
 decisions:
 \begin{itemize}
@@ -209,15 +239,16 @@ decisions:
         \texttt{UNIQUE(tender\_id, vendor\_org\_id)}.
   \item \textbf{Role-scoped required documents.} Each
         \texttt{tender\_required\_documents} row carries
-        \texttt{allowed\_roles role\_in\_org[]}, the roles in the buyer's
-        organisation that may open the matching bid documents.
+        \texttt{allowed\_roles role\_in\_org[]}, the organisation roles that
+        may open the matching bid documents.
   \item \textbf{Generated search column.}
         \texttt{search\_vector} is a \texttt{GENERATED ALWAYS} tsvector
         (title weight A, description weight B) with a GIN index, so the
         full-text index can never go stale.
-  \item \textbf{Append-only evaluation results.} Each ``Evaluate bids'' press
-        creates a new run; results are never overwritten, preserving the
-        model name, prompt version and weights used for each run.
+  \item \textbf{One record per evaluation run.} Each evaluation run is
+        stored as a new record: pressing ``Evaluate bids'' again creates a new
+        run rather than overwriting the previous one, and each run keeps the
+        model name, prompt version and weights it used.
   \item \textbf{Database-enforced append-only audit log.} A statement-level
         trigger rejects any \texttt{UPDATE}, \texttt{DELETE} or
         \texttt{TRUNCATE} on \texttt{audit\_logs}, so even a database user
@@ -227,41 +258,43 @@ decisions:
 \begin{figure}[p]
   \centering
   \includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{erd_identity.pdf}
-  \caption{Implemented schema (1/4): identity, organisations and notifications}
+  \caption{Implemented schema (1/4): identity, organisations and notifications. The figure is vector graphics and can be zoomed in the PDF.}
   \label{fig:erd-identity}
 \end{figure}
 
 \begin{figure}[p]
   \centering
   \includegraphics[angle=90,width=\textwidth,height=0.9\textheight,keepaspectratio]{erd_tendering.pdf}
-  \caption{Implemented schema (2/4): tenders, lots, required documents and bids (dashed: reserved tables)}
+  \caption{Implemented schema (2/4): tenders, lots, required documents and bids (dashed: reserved tables). The figure is vector graphics and can be zoomed in the PDF.}
   \label{fig:erd-tendering}
 \end{figure}
 
 \begin{figure}[p]
   \centering
   \includegraphics[angle=90,width=\textwidth,height=0.9\textheight,keepaspectratio]{erd_award.pdf}
-  \caption{Implemented schema (3/4): smart bid evaluation, awards, contracts and mutual reviews}
+  \caption{Implemented schema (3/4): smart bid evaluation, awards, contracts and mutual reviews. The figure is vector graphics and can be zoomed in the PDF.}
   \label{fig:erd-award}
 \end{figure}
 
 \begin{figure}[p]
   \centering
   \includegraphics[angle=90,width=\textwidth,height=0.9\textheight,keepaspectratio]{erd_platform.pdf}
-  \caption{Implemented schema (4/4): tokens and payments, messaging, and the audit subsystem}
+  \caption{Implemented schema (4/4): tokens and payments, messaging, and the audit subsystem. The figure is vector graphics and can be zoomed in the PDF.}
   \label{fig:erd-platform}
 \end{figure}
 
 \clearpage
 \subsection{Tender lifecycle}
-\Cref{fig:statemachine} shows the tender state machine that guarantees G2.
-Publishing debits the buyer's tokens in the same transaction as the state
-change. A Celery beat job runs hourly and moves every \textit{Published}
-tender past its deadline to \textit{Closed}. Accepting a bid atomically marks
-it \textit{Accepted}, rejects all other pending bids, creates the award, and
-sets the tender to \textit{Awarded}. A buyer can cancel a tender while it is
-a draft or published. The \textit{Completed} state belongs to the contract
-created at award (\texttt{contracts.status}), not to the tender.
+\Cref{fig:statemachine} shows the tender states and the transitions the API
+implements (G2). Publishing debits the buyer's tokens in the same transaction
+as the state change. A Celery beat job runs hourly and moves every
+\textit{Published} tender past its deadline to \textit{Closed}. Accepting a
+bid atomically marks it \textit{Accepted}, rejects all other pending bids,
+creates the award, and sets the tender to \textit{Awarded}. A buyer can cancel
+a tender while it is a draft or published. The \textit{Completed} state
+belongs to the contract record (\texttt{contracts.status}), not to the tender.
+The contract record is created when either party first opens the awarded
+tender, and either party can then mark it completed.
 
 \begin{figure}[htbp]
 \centering
@@ -284,7 +317,7 @@ created at award (\texttt{contracts.status}), not to the tender.
 \draw[arr] (d) edge[loop above] node[lbl] {edit} (d);
 \draw[arr] (p.south west) ++(0.25,0) to[out=250,in=180,looseness=1.6] node[lbl, left] {edit (no bids)} ++(0.2,-0.75) to[out=0,in=290,looseness=1.2] ([xshift=0.65cm]p.south west);
 \end{tikzpicture}
-\caption{Tender state machine. The dashed node is a state of the contract created at award, not of the tender.}
+\caption{Tender state machine. The dashed node is a state of the contract record, not of the tender.}
 \label{fig:statemachine}
 \end{figure}
 
@@ -323,22 +356,25 @@ cosine. If the ML service is unreachable, search degrades to the lexical arm
 alone (NFR-5).
 
 \paragraph{Explainable vendor recommendation (FR-09).} For each candidate
-vendor $v$ of tender $t$ (every organisation other than the buyer), the
+vendor $v$ of tender $t$ (every organisation other than the buyer; for an
+\textit{Exclusive} tender, only the vendors the buyer has enlisted), the
 recommendation service computes
 \begin{equation}
   S(v,t) = 100\,\big(0.35\,c + 0.30\,\tfrac{\bar{r}}{5} + 0.20\,e + 0.15\,z\big),
   \label{eq:rec}
 \end{equation}
-where $c = 1$ if $v$ has bid in $t$'s category before (else $0.15$),
-$\bar{r}$ is its average mutual-review rating (default $3$), $e = 1$ if the
-buyer has enlisted $v$ (else $0$), and $z = 1$ if certifications are on file (else
-$0.35$). Every non-trivial factor also produces a human-readable reason
-(e.g.\ ``High mutual satisfaction rating (4.6/5.0 stars)''), and the top 15
-are returned to the \emph{Recommended Sellers} tab of the buyer's tender
-workspace, which lists each vendor's score and its ``Why recommended'' reasons.
-Because the model is additive, the explanation is exact rather than a post-hoc
-approximation. Ratings come from the mutual-review reputation table, with a
-neutral default of 3/5 for vendors without reviews.
+where $c = 1$ if $v$ has bid in $t$'s category before or $t$ has no category
+(else $0.15$), $\bar{r}$ is its average rating from the mutual-review
+reputation table (falling back to the legacy performance table, and to a
+neutral $3$ when neither holds a rating), $e = 1$ if the buyer has enlisted
+$v$ (else $0$), and $z = 1$ if a certificate- or licence-type document is on
+file (else $0.35$). Category match, enlistment and certificates each add a
+human-readable reason, and a rating of 4/5 or more adds one such as ``High
+mutual satisfaction rating (4.6/5.0 stars)''. The top 15 vendors are returned
+with their scores and reasons. Because the model is additive, each factor's
+contribution to the score can be read off directly rather than approximated
+after the fact. The model is implemented in the API, and a recommendation
+view is still to be added to the buyer's tender workspace.
 
 \paragraph{Smart bid evaluation (FR-10).} When a buyer presses \emph{Evaluate
 bids}, a run is queued to Celery; the ML service scores each bid $x$ on four
@@ -365,23 +401,42 @@ components in $[0,100]$:
   \item \emph{LLM rubric} $L(x)$: the mean of clarity, completeness and
         feasibility scores, each with a one-line justification and a list
         of risk flags, obtained through structured output with up to three
-        retries.
+        attempts.
 \end{itemize}
 The composite score is
 \begin{equation}
   C(x) = 0.20\,F + 0.20\,D + 0.05\,E + 0.55\,L,
   \label{eq:composite}
 \end{equation}
-with weights stored per run so that any score can be reproduced. If the
-LLM fails, the bid is marked \textit{needs\_review} with no composite score.
-The system never invents a number, and the award itself is always a human
-decision.
+with the weights, model name and prompt version stored with each run, so
+every score is recorded and auditable. If the LLM fails, the bid is marked
+\textit{needs\_review} with no composite score. The system never invents a
+number, and the award itself is always a human decision.
 
-\paragraph{Tamper-evident audit chain (FR-22).} The audit middleware writes
-every POST, PUT, PATCH or DELETE request into an \texttt{audit\_outbox} table without
-blocking the request. The outbox processor, run through an administrator
-endpoint or a Celery task, appends pending events to \texttt{audit\_logs}
-strictly in sequence, under an exclusive tail lock. For record $i$ with canonical
+\paragraph{Choice of weights.} The weights in \Cref{eq:rec,eq:composite} are
+heuristic defaults chosen by the team, not values fitted to data. For
+recommendations, category experience (0.35) is the most direct evidence that a
+vendor supplies this kind of work. The rating (0.30) reflects delivery quality
+but is sparse on a new platform. Enlistment (0.20) carries the buyer's own
+earlier due diligence. Certificates (0.15) are a weak signal, because document
+types are coarse. For bids, the LLM rubric (0.55) is the only component that
+reads the proposal against the tender's requirements, and the buyer sees its
+three sub-scores with their one-line justifications next to the composite.
+Price (0.20) matters, but the award is a value decision, and unusually low bids
+are flagged separately. Document compliance (0.20) is close to a precondition,
+since missing documents are also listed. Semantic relevance (0.05) is a coarse
+topical check that most genuine bids pass. The weights are fixed in this
+release; tuning them against awards labelled by the industry partner is future
+work.
+
+\paragraph{Tamper-evident audit chain (FR-22).} The audit middleware records
+state-changing requests (POST, PUT, PATCH and DELETE, other than login, token
+refresh and the audit API itself) in an \texttt{audit\_outbox} table, with the
+actor, time, method, path and status code. Before and after values are not yet
+captured. On administrator request, the outbox processor appends pending
+events to \texttt{audit\_logs} strictly in sequence, under an exclusive tail
+lock; a Celery task for the same step is implemented but not yet scheduled.
+For record $i$ with canonical
 (sorted-key) JSON payload $P_i$, timestamp $\tau_i$ and sequence number $i$:
 \begin{equation}
   p_i = \mathrm{SHA256}(P_i),\qquad h_i = \mathrm{SHA256}\big(h_{i-1} \,\|\, p_i \,\|\, \tau_i \,\|\, i\big),\qquad h_0 = 0^{64}.
@@ -389,51 +444,49 @@ strictly in sequence, under an exclusive tail lock. For record $i$ with canonica
 \end{equation}
 Changing any field of any record changes $p_i$ and hence every later $h_j$.
 Deleting or reordering records breaks the sequence. The verification endpoint
-recomputes the chain and reports each anomaly. Ranges of records can be
-sealed into archives identified by their Merkle root~\cite{crosby2009tamper},
-a compact commitment that can be stored externally. The database trigger
+recomputes the chain and reports each anomaly. An archiving task that seals
+ranges of records into archives identified by their Merkle
+root~\cite{crosby2009tamper}, a compact commitment that can be stored
+externally, is implemented; scheduling it is pending. The database trigger
 described in the data model adds a second, independent layer: modifications
 are not merely detectable, they are rejected.
 
 \subsection{Design calculations}
+\label{sec:design-calcs}
 \begin{itemize}
   \item \textbf{Vector storage:} one 384-dimensional float32 embedding is
         $384 \times 4 = 1{,}536$ bytes. $10^5$ tenders need about 147\,MiB
-        of vectors, which fits comfortably in the 16\,GB node's RAM
-        together with an HNSW index once one is added. The first design used 768 dimensions,
+        of vectors, which fits comfortably in the RAM of the 16\,GB
+        reference node (\Cref{tab:budget}) together with an HNSW index once
+        one is added. The first design used 768 dimensions,
         which would double this; the refinement below reduced it.
   \item \textbf{Embedding throughput:} measured median latency is 28\,ms for
         a 2{,}000-character description (\Cref{sec:investigation}), so one
         core can embed about 35 tenders per second, far above the expected
         publishing rate.
-  \item \textbf{Document storage:} 2\,MB per PDF $\Rightarrow$ 25{,}600
+  \item \textbf{Document storage:} 2\,MB per PDF $\Rightarrow$ 25{,}000
         documents in 50\,GB (\Cref{sec:feasibility}).
   \item \textbf{Request budget:} the search path is one embedding call
-        (about 7\,ms for a short query) plus two indexed SQL queries; the
+        (about 7\,ms for a short query) plus one SQL statement (a GIN
+        full-text arm and an exact vector scan, fused by RRF in SQL); the
         measured end-to-end median is 8\,ms, far inside the 1\,s NFR-4 target.
 \end{itemize}
 
 \subsection{Design refinements}
 The design was verified and refined through prototypes and measurement:
 \begin{enumerate}
-  \item \textbf{Back end: Node.js/Express $\rightarrow$ FastAPI.} The first
-        skeleton (April 2026) was written in Express. Once the ML pipeline
-        was prototyped in Python, keeping two languages meant duplicated
-        models and an extra network hop for every AI call. The back end was
-        re-based on FastAPI in June and the Node code removed in July. This
-        unified validation (Pydantic) and made ML integration
-        straightforward.
   \item \textbf{Microservices $\rightarrow$ modular monolith + ML service.}
         The analysis-phase design proposed full microservices behind an API
         gateway. Prototyping the accept-bid flow showed the need for
         cross-domain atomicity, so domains were merged into one process with
         one database, and only the CPU-heavy, stateless ML work was kept as
         a separate service.
-  \item \textbf{Synchronous $\rightarrow$ asynchronous PDF import.} Parsing a
-        notice with an LLM can take several seconds. The import endpoint
-        therefore returns \texttt{202 Accepted} with a Celery task ID, and
-        the UI polls the job status, following the refined sequence design
-        of the analysis phase.
+  \item \textbf{Asynchronous one-click PDF import.} Parsing a notice with
+        an LLM can take several seconds. The one-click import endpoint
+        therefore returns \texttt{202 Accepted} with a Celery task ID; the
+        worker parses the notice and publishes the tender, and the UI polls
+        the job status. Form pre-fill, where the buyer reviews the extracted
+        fields before publishing, remains a synchronous call.
   \item \textbf{768 $\rightarrow$ 384 dimensions.} The schema initially
         reserved \texttt{VECTOR(768)}. Choosing \texttt{all-MiniLM-L6-v2}
         for CPU efficiency led to a migration to \texttt{VECTOR(384)},
@@ -456,37 +509,45 @@ The design was verified and refined through prototypes and measurement:
 \section{Application of Tools}
 \label{sec:tools}
 
-\begin{longtable}{>{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{6.0cm} >{\raggedright\arraybackslash}p{5.0cm}}
-  \caption{Tools and technologies: justification and limitations}\label{tab:tools}\\
+\Cref{tab:tools} lists the main tools, why each was selected, the main
+alternative (mostly from the candidates in \Cref{sec:related}), and its
+limitations.
+
+\begingroup
+\small
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{4.0cm}}
+  \caption{Tools and technologies: justification, alternatives and limitations (--: no alternative assessed)}\label{tab:tools}\\
   \toprule
-  Tool & Why selected & Limitations \\
+  Tool & Why selected & Main alternative & Limitations \\
   \midrule\endfirsthead
-  \toprule Tool & Why selected & Limitations \\ \midrule\endhead
-  Python 3.12, FastAPI, Pydantic & Native language of the ML ecosystem; async I/O; automatic OpenAPI documentation; strict request/response validation & Single-threaded event loop: CPU work must be offloaded (done via Celery and the ML service) \\
-  asyncpg (raw SQL) & Fastest PostgreSQL driver for asyncio; full control over complex SQL (RRF, visibility filters) & No ORM migrations; schema changes are managed through versioned SQL scripts \\
-  PostgreSQL 17 + pgvector (Supabase) & ACID, JSONB, generated tsvector + GIN, and vector search in one engine; no extra datastore & Vector search quality and speed below specialised engines at very large scale \\
-  MiniLM-L6-v2 via sentence-transformers & 384-d, CPU-fast, strong semantic quality; runs on our infrastructure (privacy) & English-centric; 256-token input window truncates long texts \\
-  pypdf & Pure-Python, dependency-free text extraction for generated PDFs & No OCR for scanned PDFs \\
-  Groq LLM via LangChain (structured output) & Low-latency inference for field extraction and rubric scoring; schema-constrained JSON & Third-party API; mitigated with a deterministic fallback and use only on tender and bid text \\
-  Celery + Redis & Mature task queue with retries and a periodic scheduler (beat) & Adds a broker to operate \\
-  Next.js 16, React 19, TypeScript, Tailwind 4 & Server-side proxying keeps tokens in HttpOnly cookies; type safety; fast UI iteration & Rapid framework churn \\
-  AES-GCM (\texttt{cryptography}), bcrypt, python-jose & Vetted primitives for message encryption, password hashing and JWT & Encryption key held in the environment; a KMS would be stronger \\
-  Supabase-managed PostgreSQL & Managed backups and pgvector support without self-hosting & Vendor dependency; network latency from the app host \\
-  Docker, Docker Compose & Identical environments for development and production; one-command deployment & Single-host orchestration only \\
-  GitHub, GitHub Actions & Pull-request workflow; CI tests and CI-gated deployment & Free-tier runner minutes \\
-  pytest, httpx & Async API testing with dependency overrides and mocks & Mocks do not catch every schema drift \\
-  draw.io, PlantUML & ERD, DFD, use-case, collaboration and sequence diagrams & Diagrams maintained separately from code \\
+  \toprule Tool & Why selected & Main alternative & Limitations \\ \midrule\endhead
+  Python 3.11 (CI also runs 3.12), FastAPI, Pydantic & Native language of the ML ecosystem; async I/O; automatic OpenAPI documentation; strict request/response validation & Django; Node.js/Express (a second language beside the Python ML code) & Single-threaded event loop: CPU work must be offloaded (done via Celery and the ML service) \\
+  asyncpg (raw SQL) & Fastest PostgreSQL driver for asyncio; full control over complex SQL (RRF, visibility filters) & SQLAlchemy ORM (less direct control over hand-written SQL) & No ORM migrations; schema changes are managed through versioned SQL scripts \\
+  PostgreSQL 17 + pgvector, managed by Supabase & ACID, JSONB, generated tsvector + GIN, and vector search in one engine; no extra datastore; managed backups without self-hosting & Elasticsearch/ OpenSearch; Pinecone, Milvus or Weaviate (a second datastore) & Vector search quality and speed below specialised engines at very large scale; vendor dependency; network latency from the app host \\
+  Supabase Storage & Private bucket; files released only through signed URLs that expire after one hour & BDCCL object storage (production plan, \Cref{tab:budget}) & Vendor dependency; lifecycle and retention rules not yet configured \\
+  MiniLM-L6-v2 via sentence-transformers & 384-d, CPU-fast, strong semantic quality; runs on our infrastructure (privacy) & A 768-d model (first design); hosted embedding APIs (text leaves our hosts) & English-centric; 256-token input window truncates long texts \\
+  pypdf & Pure-Python, dependency-free text extraction for generated PDFs & PyMuPDF (named in the inception plan) & No OCR for scanned PDFs \\
+  Groq LLM via LangChain (structured output) & Low-latency inference for field extraction and rubric scoring; schema-constrained JSON. Model: \texttt{openai/gpt-oss-120b}, set by \texttt{GROQ\_MODEL} & Self-hosted open model (needs a GPU that the budget excludes) & Third-party API, used only on tender and bid text; extraction falls back to a rule parser, and a failed rubric marks the bid \textit{needs review} \\
+  Celery + Redis & Mature task queue with retries and a periodic scheduler (beat) & RabbitMQ; Kafka (heavier to operate) & Adds a broker to operate \\
+  Next.js 16, React 19, TypeScript, Tailwind 4 & Server-side proxy sets tokens as HttpOnly cookies; type safety; fast UI iteration & Vue/Nuxt & Rapid framework churn \\
+  AES-GCM (\texttt{crypto\-graphy}), bcrypt, python-jose & Vetted primitives for message encryption, password hashing and JWT & -- & Encryption key held in the environment; a KMS would be stronger \\
+  Docker, Docker Compose & Identical environments for development and production; one-command deployment & Kubernetes (Solution B; heavy for one host) & Single-host orchestration only \\
+  AWS EC2, Terraform & Demonstration host provisioned as code (VPC, subnet, instance) & BDCCL node (reference plan for production, \Cref{tab:budget}) & Small \texttt{t3.micro} host (1\,GiB RAM); no TLS on the demonstration host \\
+  GitHub, GitHub Actions & Pull-request workflow; CI tests and CI-gated deployment & -- & Free-tier runner minutes \\
+  pytest, httpx & Async API testing with dependency overrides and mocks & -- & Mocks do not catch every schema drift \\
+  draw.io, PlantUML & ERD, DFD, use-case, collaboration and sequence diagrams & -- & Diagrams maintained separately from code \\
   \bottomrule
 \end{longtable}
+\endgroup
 
 \section{Implementation}
 \label{sec:implementation}
 
 \subsection{Scale of the implementation}
-The implementation consists of about 16{,}300 lines of backend Python (12
-mounted modules, 99 API endpoints), about 690 lines in the ML service, about
-17{,}600 lines of TypeScript/TSX across 27 front-end pages, and 9{,}300 lines
-of tests. \Cref{fig:ui-landing,fig:ui-dashboard,fig:ui-publish,fig:ui-bid}
+The implementation consists of about 17{,}600 lines of backend Python (12
+mounted modules, 105 REST endpoints plus a health check and the messaging
+WebSocket), about 690 lines in the ML service, about 18{,}700 lines of
+TypeScript/TSX across 27 front-end pages, and 10{,}400 lines of tests. \Cref{fig:ui-landing,fig:ui-dashboard,fig:ui-publish,fig:ui-bid}
 show the implemented interface.
 
 \begin{figure}[htbp]
@@ -519,8 +580,9 @@ show the implemented interface.
 
 \subsection{Key modules}
 \paragraph{Onboarding and RBAC.} A master account holder registers the
-organisation, uploads NID and KYC documents, and waits for an administrator to
-verify them. The organisation receives a unique join code. Owners invite members
+organisation and uploads NID and KYC documents, which an administrator then
+verifies; until then the login page does not admit the account (the check is
+made in the web interface). The organisation receives a unique join code. Owners invite members
 by e-mail (Gmail SMTP) with expiring invitation tokens and assign
 \textit{Owner}, \textit{ProcurementOfficer}, \textit{Finance},
 \textit{Viewer} or \textit{TenderReceiver}. Only Owners can invite members,
@@ -534,24 +596,27 @@ finance, organisation admins), is implemented and unit-tested but not yet wired
 into the routers.
 
 \paragraph{Role-scoped bid documents.} When creating a tender, the buyer lists
-the documents each bidder must upload and, for each one, which of its own
-roles may open it, for example restricting the financial proposal to
-\textit{Owner} and \textit{Finance}. The document-view endpoint enforces both
-the organisation check (submitting vendor or tender buyer only) and this
-per-document role list, returning a 403 with the required roles otherwise. The
-tender creator or owner can change the list later.
+the documents each bidder must upload and, for each one, which roles may
+open it, for example restricting the financial proposal to \textit{Owner} and
+\textit{Finance}. The document-view endpoint enforces both the organisation
+check (submitting vendor or tender buyer only) and this per-document role
+list, which applies to members of either organisation, returning a 403 with
+the required roles otherwise. The tender creator or owner can change the list
+later.
 
 \paragraph{Tenders.} Buyers create single-item or packaged multi-lot tenders
 with procurement nature and method, budget range, eligibility, required
 documents, key dates and visibility. They can save drafts, publish (debiting
 tokens), edit (freely as a draft; while published only if there are no bids),
-cancel, or delete. \emph{Import from PDF} uploads an e-GP-style notice; a
-Celery task sends it to the ML service, which returns structured fields and an
-embedding that pre-fill the form.
+cancel, or delete. \emph{Import from PDF} accepts an e-GP-style notice in
+two ways. Form pre-fill sends it synchronously to the ML service, whose
+structured fields and embedding fill the form for the buyer to review.
+One-click import instead queues a Celery task that parses the notice and
+publishes the tender, while the UI polls the job status.
 
 \paragraph{Bidding, evaluation and award.} Vendors submit a bid with amount,
-proposal and each required document, and can update or withdraw it before the
-deadline. Buyers see a comparison view with per-document compliance, trigger
+proposal and each required document. A vendor can update a bid while the
+tender is open and can withdraw a bid that has not been accepted. Buyers see a comparison view with per-document compliance, trigger
 AI evaluation runs, and accept a bid, which rejects the others, creates the award
 and notifies every bidder. Contracts are completed and both parties leave
 mutual reviews, which feed the reputation used by recommendations.
@@ -559,14 +624,17 @@ mutual reviews, which feed the reputation used by recommendations.
 \paragraph{Messaging and notifications.} Direct messages, intra-company group
 chats, and tender-scoped inter-company rooms in which both organisations'
 owners manage membership, as required by FR-07. Bodies are encrypted with
-AES-256-GCM. Messages are delivered in real time over a WebSocket; workflow
+AES-256-GCM. Real-time delivery over a WebSocket has been verified locally;
+on the demonstration host, new messages appear on refresh. Workflow
 events (invitations, bids, awards, channel membership) create in-app
 notifications with unread counts, and some also send e-mail.
 
 \paragraph{Token economy.} Each organisation starts with 250 tokens. The default
 pricing, which an administrator can change, is BDT 1 per token, 50 tokens to
 publish and 20 to bid, with packages of 100, 250, 500 and 1{,}000 tokens (the
-larger ones discounted up to 25\%). Every movement writes a
+larger ones discounted up to 25\%). Purchases currently run against a
+simulated gateway (transaction IDs are generated locally); SSLCommerz
+integration is pending a merchant account. Every movement writes a
 \texttt{credit\_transactions} row with the balance after the change, inside the
 same transaction as the action that caused it.
 
@@ -576,12 +644,14 @@ same transaction as the action that caused it.
         (\texttt{hasanaranna/ProcureNext}) with feature branches
         (e.g.\ \texttt{feature/RBAC}, \texttt{semanticSearch},
         \texttt{SmartBidEvaluation}, \texttt{forgetpassword},
-        \texttt{ui-overhaul}) merged through 37 pull requests; 134 commits
-        from February to September 2026.
+        \texttt{ui-overhaul}) merged through 32 pull requests; 156 commits
+        (110 excluding merges) from February to September 2026.
   \item \textbf{Code review.} Integration happened through pull requests,
-        most of which were merged by a teammate after review; merges were
-        spread across all five members (\Cref{sec:collaboration}).
-  \item \textbf{Testing.} 38 test modules and 402 test cases across every
+        which were usually merged by their author after informal review in
+        team meetings; four of the five members merged pull requests
+        (\Cref{sec:collaboration}).
+  \item \textbf{Testing.} 40 test files (38 of which contain tests) and 402
+        test cases across every
         mounted module, including audit tamper detection and the RBAC module.
   \item \textbf{Continuous integration.} Every push and pull request to
         \texttt{main} runs the full pytest suite and a TypeScript type-check
@@ -614,7 +684,7 @@ production deployment, including HTTPS, will be set up by the industry partner
 
 \paragraph{Configuration and release.} Secrets (database URL, JWT key,
 message-encryption key, SMTP and LLM credentials) live in \texttt{.env} files
-on the host and are never committed. A release is a merge to \texttt{main}:
+on the host; production secrets are not committed to the repository. A release is a merge to \texttt{main}:
 CI tests it, and on success CD rebuilds and recreates the containers
 (\texttt{up -d --force-recreate --remove-orphans}). Rollback is a revert commit
 through the same pipeline.

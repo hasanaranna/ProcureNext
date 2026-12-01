@@ -2,51 +2,55 @@
 \label[appendix]{app:fr}
 
 The following is the requirement baseline of 24 February 2026 as agreed by the
-team.
+team. The requirement titles are those of \Cref{tab:fr}; the descriptions and
+acceptance criteria are as in the baseline.
 
 \small
 \begin{longtable}{>{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{11cm}}
+\caption{Functional requirements with acceptance criteria (baseline of 24 February 2026)}\label{tab:fr-full}\\
 \toprule
 Requirement & Description and acceptance criterion \\
 \midrule\endfirsthead
 \toprule Requirement & Description and acceptance criterion \\ \midrule\endhead
-FR-01 General Information Access (M) & Unregistered users can view background, policies, legal notices, news, events, help/support, about-us and contact pages, and an explanation of how the platform works. \emph{Acceptance:} all public pages are accessible without login and linked from the homepage. \\
-FR-02 Browse Active Public E-Tenders (M) & Unregistered users see only buyer name, title, category, publication and deadline dates, and a short summary. Descriptions, financial terms, eligibility documents and files require registration. \emph{Acceptance:} public users can view summaries but not detailed documentation. \\
-FR-03 Advanced Search (Semantic) (M) & Semantic matching with filters (category, location, deadline, budget, organisation, visibility). \emph{Acceptance:} relevant results returned; filters work. \\
-FR-04 User Registration (M) & Two user types: master account holder (organisation admin) and normal member. An organisation may be buyer, seller or both. The master provides e-mail and mobile OTP verification, NID, trade licence, TIN and VAT certificates; members provide e-mail/OTP and NID and gain access once approved by the master. A system administrator verifies NIDs manually. \emph{Acceptance:} registration completes only after verification and document submission. \\
+FR-01 General information (M) & Unregistered users can view background, policies, legal notices, news, events, help/support, about-us and contact pages, and an explanation of how the platform works. \emph{Acceptance:} all public pages are accessible without login and linked from the homepage. \\
+FR-02 Browse public tenders (M) & Unregistered users see only buyer name, title, category, publication and deadline dates, and a short summary. Descriptions, financial terms, eligibility documents and files require registration. \emph{Acceptance:} public users can view summaries but not detailed documentation. \\
+FR-03 Advanced semantic search (M) & Semantic matching with filters (category, location, deadline, budget, organisation, visibility). \emph{Acceptance:} relevant results returned; filters work. \\
+FR-04 Registration (M) & Two user types: master account holder (organisation admin) and normal member. An organisation may be buyer, seller or both. The master provides e-mail and mobile OTP verification, NID, trade licence, TIN and VAT certificates; members provide e-mail/OTP and NID and gain access once approved by the master. A system administrator verifies NIDs manually. \emph{Acceptance:} registration completes only after verification and document submission. \\
 FR-05 Authentication (M) & Login, logout, e-mail password reset, optional 2FA, OTP for sensitive actions. \emph{Acceptance:} login, reset and OTP flows work. \\
-FR-06 Profile Management (M) & One master per company; the master invites users and assigns roles; users accept or decline; users may request affiliation with an organisation's unique code. \emph{Acceptance:} verification status visible. \\
-FR-07 Notifications \& Messaging (M) & Tender-wise inter-company group chat with at least two members per side including their owners, admin-managed membership, and no one-to-one cross-company chat. Intra-company one-to-one chat and broadcast groups. Notifications for user, organisation and workflow events. \emph{Acceptance:} notifications generated; message history persists. \\
-FR-08 Tender Creation (M) & Create, edit, cancel, schedule and publish tenders with title, budget, deadline, category, visibility, required documents and bid-bond amount; single-item or packaged lots. \emph{Acceptance:} lifecycle operates correctly. \\
-FR-09 Vendor Matching (M) & Recommend vendors by profile, certifications, past performance and relevance. \emph{Acceptance:} ranked recommendations with explanations. \\
-FR-10 Bid Comparison (M) & Side-by-side comparison of pricing and documents. \emph{Acceptance:} comparison view shows all required information. \\
-FR-11 Notice of Award (M) & Buyer issues NOA; seller accepts online (consuming credits); buyer notified; unselected sellers refunded their bid bond. \emph{Acceptance:} NOA recorded with an audit trail. \\
-FR-12 Restricted Invitations (S) & Exclusive tenders visible only to enlisted vendors. \emph{Acceptance:} non-invited vendors cannot view them. \\
-FR-13 Contract Draft \& Completion (M) & Draft contract template; physical signing; both parties confirm in the system, which ends the platform's involvement. \emph{Acceptance:} confirmation recorded. \\
-FR-14 Seller Reviews (S) & Buyer reviews seller after completion; stored on the seller's profile. \emph{Acceptance:} reviews saved and linked. \\
-FR-15 Tender Feed (M) & Personalised vendor dashboard. \emph{Acceptance:} relevant tenders appear based on the profile. \\
-FR-16 Bid Submission (M) & Upload technical and financial proposals and the buyer-required documents; pay the bid bond. \emph{Acceptance:} buyer can reject bids lacking required documents. \\
-FR-17 Bid Status (M) & Submitted, under evaluation, awarded, rejected. \emph{Acceptance:} status changes timestamped. \\
-FR-18 Credit Points (M) & Purchase and manage credits. \emph{Acceptance:} payment updates balance and history. \\
-FR-19 Bid-Bond Handling (M) & Hold bid bonds; refund unsuccessful bidders automatically. \emph{Acceptance:} transactions recorded and refundable. \\
-FR-20 Publishing Cost Configuration (M) & Global default pricing; admin discounts for specific organisations. \emph{Acceptance:} configured pricing applied at publishing. \\
-FR-21 Admin Dashboard (M) & Manage users, verify documents, moderate, block/unblock, configure costs. \emph{Acceptance:} admin actions logged. \\
-FR-22 Audit Trail (M) & All critical actions logged with timestamp and identity. \emph{Acceptance:} logs retrievable and tamper-evident. \\
-FR-23 Disputes (C) & Users raise disputes; admins track resolution. \\
-FR-24 Reporting (C) & Tender volume, vendor performance, usage and revenue reports; exportable. \\
-FR-25 Payment Gateway (M) & At least one secure gateway. \emph{Acceptance:} sandbox and production transactions succeed. \\
-FR-26 External Verification APIs (C) & Optional third-party identity/financial verification. \\
+FR-06 Profile and affiliation (M) & One master per company; the master invites users and assigns roles; users accept or decline; users may request affiliation with an organisation's unique code. \emph{Acceptance:} verification status visible. \\
+FR-07 Messaging and notifications (M) & Tender-wise inter-company group chat with at least two members per side including their owners, admin-managed membership, and no one-to-one cross-company chat. Intra-company one-to-one chat and broadcast groups. Notifications for user, organisation and workflow events. \emph{Acceptance:} notifications generated; message history persists. \\
+FR-08 Tender creation and management (M) & Create, edit, cancel, schedule and publish tenders with title, budget, deadline, category, visibility, required documents and bid-bond amount; single-item or packaged lots. \emph{Acceptance:} lifecycle operates correctly. \\
+FR-09 Vendor recommendations (M) & Recommend vendors by profile, certifications, past performance and relevance. \emph{Acceptance:} ranked recommendations with explanations. \\
+FR-10 Bid comparison and evaluation (M) & Side-by-side comparison of pricing and documents. \emph{Acceptance:} comparison view shows all required information. \\
+FR-11 Notice of award (M) & Buyer issues NOA; seller accepts online (consuming credits); buyer notified; unselected sellers refunded their bid bond. \emph{Acceptance:} NOA recorded with an audit trail. \\
+FR-12 Restricted invitations (S) & Exclusive tenders visible only to enlisted vendors. \emph{Acceptance:} non-invited vendors cannot view them. \\
+FR-13 Contract draft and completion (M) & Draft contract template; physical signing; both parties confirm in the system, which ends the platform's involvement. \emph{Acceptance:} confirmation recorded. \\
+FR-14 Seller performance reviews (S) & Buyer reviews seller after completion; stored on the seller's profile. \emph{Acceptance:} reviews saved and linked. \\
+FR-15 Tender feed (M) & Personalised vendor dashboard. \emph{Acceptance:} relevant tenders appear based on the profile. \\
+FR-16 Bid submission (M) & Upload technical and financial proposals and the buyer-required documents; pay the bid bond. \emph{Acceptance:} buyer can reject bids lacking required documents. \\
+FR-17 Bid status and history (M) & Submitted, under evaluation, awarded, rejected. \emph{Acceptance:} status changes timestamped. \\
+FR-18 Credit points (M) & Purchase and manage credits. \emph{Acceptance:} payment updates balance and history. \\
+FR-19 Bid-bond transactions (M) & Hold bid bonds; refund unsuccessful bidders automatically. \emph{Acceptance:} transactions recorded and refundable. \\
+FR-20 Publishing cost configuration (M) & Global default pricing; admin discounts for specific organisations. \emph{Acceptance:} configured pricing applied at publishing. \\
+FR-21 Admin dashboard (M) & Manage users, verify documents, moderate, block/unblock, configure costs. \emph{Acceptance:} admin actions logged. \\
+FR-22 Audit trail (M) & All critical actions logged with timestamp and identity. \emph{Acceptance:} logs retrievable and tamper-evident. \\
+FR-23 Disputes (C) & Users raise disputes; admins track resolution. \emph{Acceptance:} not defined (Could). \\
+FR-24 Reporting and analytics (C) & Tender volume, vendor performance, usage and revenue reports; exportable. \emph{Acceptance:} not defined (Could). \\
+FR-25 Payment gateway (M) & At least one secure gateway. \emph{Acceptance:} sandbox and production transactions succeed. \\
+FR-26 Identity verification APIs (C) & Optional third-party identity/financial verification. \emph{Acceptance:} not defined (Could). \\
 \bottomrule
 \end{longtable}
 \normalsize
 
 \chapter{Selected API Endpoints}
-\label{app:api}
+\label[appendix]{app:api}
 
-The back end exposes 99 endpoints; representative ones are listed below.
+The back end exposes 105 REST endpoints, plus a health check and the
+messaging WebSocket; representative ones are listed below.
 
 \small
 \begin{longtable}{l >{\raggedright\arraybackslash}p{7.8cm} >{\raggedright\arraybackslash}p{5.2cm}}
+\caption{Selected REST API endpoints}\label{tab:api}\\
 \toprule
 Method & Path & Purpose \\
 \midrule\endfirsthead
@@ -59,7 +63,7 @@ PATCH & \texttt{/api/org/members/\{id\}/role} & Change a member's role \\
 POST & \texttt{/api/org/enlist/\{org\_id\}} & Add a vendor to the buyer's enlisted list \\
 POST & \texttt{/api/auth/admin/verify/\{org\_id\}} & Verify a pending master account \\
 POST & \texttt{/api/auth/admin/pricing} & Set token price and publish/bid costs \\
-POST & \texttt{/tenders/buyer/create-from-pdf} & Queue e-GP PDF import (returns task ID) \\
+POST & \texttt{/tenders/buyer/create-from-pdf} & Queue one-click PDF import and publish (returns task ID) \\
 POST & \texttt{/tenders/buyer/publish-with-documents} & Publish a tender (debits tokens) \\
 GET & \texttt{/tenders/public/active} & Public tender listing \\
 GET & \texttt{/tenders/\{id\}/recommendations} & Explainable vendor recommendations \\
@@ -69,7 +73,7 @@ GET & \texttt{/bids/buyer/tender/\{id\}/compare} & Side-by-side comparison \\
 POST & \texttt{/bids/buyer/tender/\{id\}/evaluate} & Start AI evaluation run \\
 POST & \texttt{/bids/buyer/\{bid\_id\}/accept} & Accept bid and create award \\
 POST & \texttt{/contracts/\{id\}/reviews} & Submit mutual review \\
-POST & \texttt{/payments/purchase} & Buy tokens \\
+POST & \texttt{/payments/purchase} & Buy tokens (simulated gateway) \\
 POST & \texttt{/api/messages/threads/group} & Create group or tender room \\
 GET & \texttt{/admin/audit/verify} & Verify the audit hash chain \\
 \bottomrule

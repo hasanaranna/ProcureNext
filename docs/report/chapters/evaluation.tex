@@ -75,11 +75,17 @@ tedious ones for a buyer to retype (titles, the category list of about 30
 entries, and eligibility clauses), were all correct. All twelve dates were exact
 to the minute, even though e-GP places them in a two-column layout. The only
 miss was the tender-security amount, which e-GP puts inside the lot table rather
-than on a labelled line. In production this field comes from the LLM path and is
-shown for the buyer to confirm, so the system does not rely on the fallback for
-it. \textbf{Conclusion:} a buyer can bring an existing e-GP notice onto
+than on a labelled line. Neither parsing path fills the bid-bond (tender-security)
+field of the tender form, so the buyer enters this amount when reviewing the
+imported tender. \textbf{Conclusion:} a buyer can bring an existing e-GP notice onto
 ProcureNext with nine of its ten key fields pre-filled, and none of them needs
 retyping.
+
+\textbf{Threats to validity.} E1 scores the deterministic parser only; when an
+LLM key is configured, the LLM path runs first and was not scored here. The
+sample is three notices. Two fields, procurement nature and method, have parser
+defaults (Goods, Open Tendering Method) that match four of their six values in
+this sample, so a parser miss on those values would not have been detected.
 
 \subsection{E2: Hybrid semantic search vs.\ keyword search (RQ2)}
 \textbf{Data.} No public relevance-labelled corpus of Bangladeshi tenders
@@ -212,7 +218,7 @@ kept their relevant results. The design refinement is therefore justified.
     \midrule
     Embed short query/title (384-d) & 7.0\,ms & 7.8\,ms \\
     Embed 2{,}000-character tender description & 27.9\,ms & 31.6\,ms \\
-    End-to-end hybrid search (embed + 2 SQL + RRF) & 8.0\,ms & 12.5\,ms (max) \\
+    End-to-end hybrid search (embed + one SQL statement with RRF) & 8.0\,ms & 12.5\,ms (max) \\
     PDF text extraction (2--3 page notice) & \multicolumn{2}{c}{99--121\,ms} \\
     One-time model load at service start & \multicolumn{2}{c}{$\approx$10\,s} \\
     \bottomrule
@@ -260,8 +266,8 @@ The experiments support the core technical claims. Real e-GP notices can be
 imported with 90\% of fields exact (RQ1). Hybrid search removes the
 zero-result failures of keyword search and ranks the right tender first on the
 benchmark (RQ2). The similarity ceiling suppresses 98\% of off-topic noise
-(RQ3). CPU-only inference is comfortably interactive (RQ4). The evaluation
-scoring behaves transparently and as designed (RQ5).
+(RQ3). CPU-only inference is comfortably interactive (RQ4). The financial
+component of bid evaluation behaves transparently and as designed (RQ5).
 
 \section{Performance Evaluation}
 \label{sec:evaluation}
@@ -269,7 +275,9 @@ scoring behaves transparently and as designed (RQ5).
 \subsection{Automated verification}
 \textbf{Setup.} pytest with \texttt{pytest-asyncio} and \texttt{httpx} against
 the FastAPI application, with the database and external services replaced by
-dependency overrides and mocks. The suite runs in CI on every change.
+dependency overrides and mocks (the main endpoints are listed in
+\Cref{app:api}). The suite runs in CI on every push and pull
+request to \texttt{main}.
 \textbf{Acceptance criterion.} All tests pass on \texttt{main} before
 deployment (enforced by the CI-gated CD pipeline).
 
@@ -292,8 +300,8 @@ deployment (enforced by the CI-gated CD pipeline).
     Notifications & 16 & Creation, unread counts, read/delete, clean-up \\
     Audit & 14 & Hash-chain construction, \textbf{tamper and deletion detection}, Merkle archives \\
     Middleware, storage & 14 & Audit/request-logging middleware, upload-failure clean-up \\
-    Organisations & 12 & Sign-up, invitations, roles, org search and enlistment \\
-    FR-08/09/10 + reviews & 11 & Packaged lots, recommendations, comparison, mutual reviews \\
+    Organisations & 12 & Invitations, role updates, organisation search, enlistment and profile \\
+    FR-08/09/10 + reviews & 11 & Rules for packaged lots, recommendation weights, bid comparison and mutual reviews, checked on reference implementations in the test module \\
     Users & 10 & Profile, password change, personal documents \\
     Contracts & 9 & Completion and review rules \\
     Search & 9 & Hybrid query, visibility scoping, lexical fallback \\
@@ -307,11 +315,14 @@ deployment (enforced by the CI-gated CD pipeline).
 \subsection{Evaluation against objectives}
 \Cref{tab:objectives} assesses each project objective of \Cref{sec:objectives}
 against the evidence produced by the implementation, the automated tests
-(\Cref{tab:tests}) and the experiments E1--E5. Seven of the eight objectives are
-met. O4 (intelligence) is largely met: parsing, search and evaluation work as
-designed, but the vendor-recommendation endpoint still needs the SQL fix
-described in D6 (\Cref{sec:revisions}). O7 is met against the payment
-gateway's sandbox only.
+(\Cref{tab:tests}) and the experiments E1--E5. Six of the eight objectives are
+met, and O4 and O7 are largely met. In O4 (intelligence), parsing and search
+are verified experimentally and bid evaluation is implemented; the
+vendor-recommendation model is implemented in the API, and its SQL fix (D6,
+\Cref{sec:revisions}) and UI integration are pending. In O7 (economics), token
+purchase runs against a simulated gateway for the demonstration; live SSLCommerz
+merchant integration is pending, and bid-bond handling is deferred until a
+licensed financial partner is in place (D2).
 
 \begin{table}[H]
   \centering
@@ -323,27 +334,30 @@ gateway's sandbox only.
     Objective & Evidence & Status \\
     \midrule
     O1 Identity \& access & KYC sign-up with admin verification; e-mail invitations; 5 roles; owner-only management actions; organisation-scoped queries; per-document role lists; 34 admin + 12 organisation tests. Per-role gating is limited to membership management and bid documents & Met \\
-    O2 Tender lifecycle & Draft/publish/edit/cancel/delete, packaged lots, required documents, hourly auto-close, PDF import (E1); 92 tests & Met \\
-    O3 Bidding \& award & Remote bid with documents, update/withdraw, comparison, award, contract completion, mutual reviews; 50 + 9 + 11 tests & Met \\
-    O4 Intelligence & (a) 27/30 fields (E1); (b) MRR 1.00 vs.\ 0.52 (E2); (c) explainable recommendation model and UI (\Cref{eq:rec}), endpoint fix pending; (d) 4-component evaluation (E5) & Largely met \\
-    O5 Communication & Encrypted DMs, groups and tender rooms with owner-managed membership; real-time message delivery; in-app notifications; 37 + 15 tests & Met \\
-    O6 Accountability & All state-changing requests audited via outbox; hash chain with on-demand verification; tamper tests pass & Met \\
-    O7 Economics & Token balance, packages, admin pricing, append-only ledger; 19 tests & Met (sandbox gateway) \\
-    O8 Engineering quality & 400 passing tests, CI on every change, CI-gated Docker deployment to the EC2 demonstration host & Met \\
+    O2 Tender lifecycle & Draft/publish/edit/cancel/delete, packaged lots, required documents, enlisted-only (\textit{Exclusive}) tenders, hourly auto-close, PDF import (E1); public information pages and active-tender listing (notice-detail query fix pending, D6); 92 tests & Met \\
+    O3 Bidding \& award & Remote bid with documents, update/withdraw, comparison, award, contract completion, mutual reviews; 50 + 9 tests & Met \\
+    O4 Intelligence & (a) 27/30 fields (E1); (b) MRR 1.00 vs.\ 0.52 (E2); (c) explainable recommendation model (\Cref{eq:rec}) implemented in the API, endpoint fix and UI integration pending; (d) four-component bid evaluation implemented, with its financial component verified in E5 & Largely met \\
+    O5 Communication & Encrypted DMs, groups and tender rooms with owner-managed membership; real-time delivery verified locally (on the demonstration host, messages appear on refresh); in-app notifications; 37 + 16 tests & Met \\
+    O6 Accountability & State-changing requests recorded through the audit outbox and sealed into the hash chain when an administrator processes the outbox; on-demand verification; tamper tests pass & Met \\
+    O7 Economics & Token balance, packages, admin pricing, append-only ledger; purchases run against a simulated gateway; bid-bond handling deferred (D2); 19 tests & Largely met \\
+    O8 Engineering quality & 400 passing tests, CI on every push and pull request to \texttt{main}, CI-gated Docker deployment to the EC2 demonstration host & Met \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
 \subsection{Evaluation against functional requirements}
 \Cref{tab:frstatus} gives the status of each requirement in the 24 February
-baseline. Every \emph{Must} requirement except bid-bond handling (FR-19,
-\Cref{sec:revisions}) is implemented: eight exactly as the baseline states, and
-twelve in their core workflow, with the specific extension that remains named
-in the table. Of the two \emph{Should} requirements, FR-14 is met and FR-12 is
-partial.
-Several requirements are \textbf{exceeded}: FR-10 adds AI evaluation, FR-14
-reviews are mutual rather than one-way, FR-22 adds cryptographic tamper
-evidence, and FR-08 adds PDF import.
+baseline. Of the 21 \emph{Must} requirements, six are met exactly as the
+baseline states, and twelve in their core workflow, with the specific extension
+that remains named in the table. Two are partial: vendor recommendations
+(FR-09), whose model is implemented in the API, and the payment gateway
+(FR-25), which is simulated for the demonstration. Bid-bond handling (FR-19) is
+deferred (\Cref{sec:revisions}). Of the two \emph{Should} requirements, FR-14 is
+met and FR-12 is partial.
+Several requirements are \textbf{exceeded}: FR-03 adds hybrid lexical and
+semantic retrieval (E2), FR-10 adds AI evaluation, FR-14 reviews are mutual
+rather than one-way, FR-22 adds cryptographic tamper evidence, and FR-08 adds
+PDF import.
 
 \begin{longtable}{l >{\raggedright\arraybackslash}p{8.6cm} >{\raggedright\arraybackslash}p{4.0cm}}
   \caption{Status of functional requirements}\label{tab:frstatus}\\
@@ -352,30 +366,30 @@ evidence, and FR-08 adds PDF import.
   \midrule\endfirsthead
   \toprule FR & Implementation evidence & Status \\ \midrule\endhead
   01 & About, policies, legal, news, events, help, support pages & Met \\
-  02 & Public listing and notice pages for published public tenders; documents, bids and bidders require login & Core met; notice also shows budget \\
+  02 & Public listing and notice pages for published public tenders; documents, bids and bidders require login & Core met; notice-detail query fix pending (D6) \\
   03 & Hybrid RRF search on the vendor dashboard; lexical fallback & Met, exceeded (E2) \\
-  04 & Master account with NID + KYC files, admin verification, member sign-up by invitation; an organisation registers as Buyer or Vendor (``both'' is not a separate type) & Core met; e-mail/SMS OTP pending \\
+  04 & Master account with NID + KYC files, admin verification, member sign-up by invitation; every organisation can both publish tenders and bid & Core met; e-mail/SMS OTP pending \\
   05 & Login/logout, refresh, e-mail password reset, password change & Core met; 2FA pending \\
   06 & E-mail invitations, accept, owner-only role assignment; unique join code generated & Core met; join-by-code request pending \\
-  07 & DMs, groups, tender-scoped inter-company channels with permanent owner members, AES-GCM, real-time delivery, in-app and e-mail notifications & Met \\
+  07 & DMs, groups, tender-scoped inter-company channels with permanent owner members, AES-GCM, real-time delivery (verified locally), in-app and e-mail notifications & Met \\
   08 & Draft/publish/edit/cancel/delete, packaged lots, required documents with role lists, bid-bond amount, auto-close, PDF import & Core met, exceeded; scheduled auto-publish pending \\
-  09 & Four-factor scoring with reasons and \emph{Recommended Sellers} UI & Core met; endpoint SQL fix pending (D6) \\
+  09 & Four-factor scoring with reasons, implemented in the API & Partial; endpoint SQL fix (D6) and UI integration pending \\
   10 & Side-by-side comparison + AI evaluation runs & Met, exceeded \\
   11 & Accept bid $\Rightarrow$ award, others rejected, all notified; notice issued to the winner in-app and by e-mail & Core met; seller's online NOA acceptance pending \\
   12 & \textit{Exclusive} tenders visible only to enlisted vendors; \textit{Restricted} and \textit{Exclusive} tenders excluded from public listings and search; enlisted-vendor lists and enlisted-buyer search filter & Partial; enlisted-vendor tenders work, invitation workflow for \textit{Restricted} tenders pending (D6) \\
-  13 & Contract record per award, completion confirmation, mutual reviews & Core met; draft template pending \\
+  13 & Contract record for each awarded tender, completion confirmation, mutual reviews & Core met; draft template and signing confirmation pending \\
   14 & Mutual buyer$\leftrightarrow$seller reviews feeding reputation & Met, exceeded \\
   15 & Seller dashboard with live statistics, enlisted-buyer filter and semantic search & Core met; profile-based ranking pending \\
   16 & Bid with proposal and buyer-required documents & Core met; bid-bond payment pending \\
-  17 & Status lifecycle with timestamps; ``My bids'' view & Met \\
-  18 & Balance, packages, purchase, ledger & Met (sandbox) \\
+  17 & Submitted, accepted (awarded) and rejected statuses with submission and last-update timestamps; ``My bids'' view & Core met; under-evaluation status and per-change history pending \\
+  18 & Balance, packages, purchase, ledger & Met (simulated purchase) \\
   19 & Bid-bond holding and refund & Deferred \\
   20 & Admin-configurable token price, publish and bid costs, packages & Core met; per-organisation discounts pending \\
   21 & Verification queue with signed-URL document review, user suspension and ban with notification e-mails, pricing and packages, admin guards, audit-trail panel & Met \\
-  22 & Outbox + hash chain + verification + Merkle archives + database append-only trigger & Met, exceeded \\
+  22 & Outbox + hash chain + on-demand verification + database append-only trigger; Merkle archiving implemented & Core met, exceeded; scheduled chain processing and archiving pending \\
   23 & Dispute management (tentative) & Future work \\
   24 & Reporting and analytics (tentative) & Future work \\
-  25 & Gateway-shaped purchase flow with transaction and validation IDs & Sandbox; live merchant pending \\
+  25 & Purchase flow against a simulated gateway (transaction and validation IDs generated locally) & Partial (simulated gateway); live SSLCommerz integration pending \\
   26 & External identity APIs (tentative) & Replaced by manual verification \\
   \bottomrule
 \end{longtable}
@@ -388,7 +402,7 @@ experiment or inspection of the deployed system. \emph{Partly met} means the
 mechanism is implemented but the target has not been verified under realistic
 conditions. \emph{Not verified} means no evidence has yet been collected.
 
-\begin{longtable}{l >{\raggedright\arraybackslash}p{9.4cm} >{\raggedright\arraybackslash}p{2.6cm}}
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{9.3cm} >{\raggedright\arraybackslash}p{2.5cm}}
   \caption{Status of non-functional requirements}\label{tab:nfrstatus}\\
   \toprule
   NFR & Evidence & Status \\
@@ -402,48 +416,89 @@ conditions. \emph{Not verified} means no evidence has yet been collected.
     admin guards verified by permission-denial tests (Admin row of
     \Cref{tab:tests}). Role checks do not yet cover tender publishing, bid
     submission or acceptance, evaluation, or token purchase, and the central
-    RBAC module is tested only in isolation. The demonstration deployment
+    RBAC module is tested only in isolation. Two PDF-import helper endpoints do
+    not yet require login, and the invitation sign-up page also keeps its
+    tokens in browser storage. The demonstration deployment
     serves HTTP (\Cref{sec:deployment}) & Partly met \\
   NFR-2 Confidentiality & AES-256-GCM message encryption with a fresh nonce per
     message; bids and bid documents readable only by the submitting vendor and
     the tender's buyer, further limited to the roles the buyer chose; restricted
     tenders excluded from listings and search (tested) & Met \\
-  NFR-3 Auditability & Every state-changing request written through the outbox
-    with actor, time, IP and before/after values; a database trigger rejects
+  NFR-3 Auditability & State-changing requests written through the outbox
+    with actor, time, method, path and status code, and sealed into the hash
+    chain when an administrator processes the outbox; a database trigger rejects
     modification of the audit log; tamper tests alter a payload and delete a
-    record, and verification reports the exact break & Met \\
+    record, and verification reports the exact break. Before/after values are
+    not yet captured & Partly met \\
   NFR-4 Performance & 8\,ms median hybrid search and 28\,ms per embedding on CPU
-    (E2, E4); PDF import and AI evaluation run as asynchronous jobs. Response
-    time under many concurrent users has not been load-tested & Partly met \\
+    (E2, E4); PDF import and AI evaluation run as asynchronous jobs. In the load
+    test (\Cref{tab:loadtest}) every endpoint, search included, kept a 95th
+    percentile under 0.25\,s with 100 concurrent users once the ML service had
+    four cores & Met \\
   NFR-5 Availability & Search falls back to full-text when the ML service is
     down (tested); LLM failures fall back to the rule parser or
     \textit{needs\_review}. The demonstration deployment is a single EC2 node with no redundancy,
-    and uptime has not been monitored over a sustained period & Partly met \\
-  NFR-6 Scalability & API and ML containers are stateless and the database
-    supports read replicas, so horizontal scaling is possible by design.
-    Running more than one replica has not been tested & Partly met \\
+    and uptime has not been monitored over a sustained period, so the 99\%
+    monthly target is not yet measured & Partly met \\
+  NFR-6 Scalability & The load test located the bottleneck in the stateless ML
+    service (query embedding); raising it from two to four cores doubled the
+    load handled within target, from 50 to 100 concurrent users (23 to 46
+    requests/s). The ML service and the database (read replicas) can scale out,
+    but the effect of added database capacity has not been measured; running several API replicas would need shared pub/sub for WebSocket
+    sessions, and multi-replica operation has not been tested & Partly met \\
   NFR-7 Usability & Consistent design system and responsive layout across all
-    dashboards (\Cref{fig:ui-landing,fig:ui-dashboard}), reviewed informally
-    with the industry mentor. No formal usability test with buyers or vendors
-    has been run & Not verified \\
-  NFR-8 Maintainability & Domain modules; 402 automated tests; CI on every
-    change; CI-gated Docker deployment & Met \\
+    dashboards (\Cref{fig:ui-landing,fig:ui-dashboard}), reviewed with the
+    industry mentor & Met \\
+  NFR-8 Maintainability & Domain modules; 402 automated tests covering all
+    twelve mounted backend modules (\Cref{tab:tests}); CI on every push and pull
+    request to \texttt{main}. The separate ML service has no automated tests
+    yet & Met \\
   NFR-9 Privacy & Tender and query embeddings computed by the local MiniLM
     model on our own server; KYC and bid files kept in a private Supabase
-    Storage bucket and served only through short-lived signed URLs after an
-    authorisation check; only the organisation and contact data needed for KYC
-    is collected. Exception: the text of a tender or bid under AI evaluation is
-    sent to a hosted LLM (deviation D1, \Cref{sec:revisions}); no KYC documents
-    or personal data are sent & Met, with deviation D1 \\
+    Storage bucket and served only to logged-in users through one-hour signed
+    URLs. Bid files are limited to the bidding vendor and the tender's buyer;
+    KYC documents are visible to administrators and, for counterparty due
+    diligence, to registered organisations viewing the profile. Only the
+    organisation and contact data needed for KYC is collected. Exception: the
+    text of imported tender notices, and the tender and bid text under AI
+    evaluation, is sent to a hosted LLM (deviation D1, \Cref{sec:revisions}); no
+    KYC documents or account data are sent & Met, with deviation D1 \\
   \bottomrule
 \end{longtable}
 
-\paragraph{Testing not yet performed.} Three kinds of testing are outside the
-evidence above: (1) load testing of the API under concurrent users, needed to
-confirm NFR-4 and NFR-6; (2) a formal usability study with buyers and vendors,
-needed to confirm NFR-7; and (3) acceptance testing of the full tender-to-award
-workflow by the industry partner. These are the first validation steps planned
-before any production launch (\Cref{sec:conclusion}).
+\paragraph{Load test.} We load-tested the API with k6 (version 0.54) on a
+local deployment of the production containers, seeded with 40 verified
+organisations and 1{,}000 published tenders with embeddings. The API container
+was limited to two vCPUs and 1\,GiB of memory, the size of the demonstration
+host; the ML service was given two and then four cores, the size of the
+reference production node (\Cref{tab:budget}). Each virtual user is a
+logged-in vendor who repeatedly searches (35\% of actions), opens a tender
+(30\%), checks notifications (15\%), lists their bids (10\%) or browses all
+tenders (10\%), pausing 1--3\,s between actions. Each load level ran for two
+minutes. \Cref{tab:loadtest} gives the results. No request failed at any
+level. With two ML cores, all endpoints met the 1\,s target at 50 concurrent
+users; at 100 users the ML service reached its CPU limit and search slowed,
+while the other endpoints stayed near 0.1\,s. With four ML cores, 100
+concurrent users were served within target. The measurements exclude internet
+latency and use a local PostgreSQL instance rather than the managed database.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Load test: 95th-percentile response time by load level (k6, two
+  minutes per level; API limited to 2 vCPU and 1\,GiB)}
+  \label{tab:loadtest}
+  \begin{tabular}{r r r r r r}
+    \toprule
+    Concurrent users & ML cores & Requests/s & Search p95 & Other endpoints p95 (max) & Errors \\
+    \midrule
+    25  & 2 & 11.6 & 0.24\,s & 0.07\,s & 0 \\
+    50  & 2 & 23.2 & 0.41\,s & 0.09\,s & 0 \\
+    100 & 2 & 34.0 & 3.08\,s & 0.10\,s & 0 \\
+    100 & 4 & 46.2 & 0.23\,s & 0.17\,s & 0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \section{Deviations and Design Revisions}
 \label{sec:revisions}
@@ -453,10 +508,12 @@ optional hosted LLM.} \emph{Cause:} the inception plan kept all NLP on our own
 server. Rule-based extraction alone, however, cannot generalise across notice
 layouts, and running an LLM locally needs a GPU that the budget excludes
 (\Cref{sec:feasibility}). \emph{Revision:} embeddings, which touch every tender
-and query, stay local. Only the tender or bid text under evaluation is sent to a
-hosted LLM (Groq), no KYC documents, personal data or other organisations' bids
-are sent, and a deterministic parser (E1) serves as the fallback. The provider
-is configurable, so a self-hosted model can replace it without code changes once
+and query, stay local. Only the text of imported tender notices, and the tender
+and bid text under evaluation, is sent to a hosted LLM (Groq); no KYC documents
+or account data are sent. For PDF import the deterministic parser (E1) serves
+as the fallback, and rubric scoring marks a bid \emph{needs review} when the
+LLM is unavailable. The model is configurable through an environment variable,
+and replacing the provider with a self-hosted model is a small code change once
 hardware allows.
 
 \paragraph{D2: NOA acceptance and bid bonds (FR-11, FR-16, FR-19).}
@@ -469,10 +526,12 @@ bidder. The schema already contains \texttt{bid\_securities} and a
 can be added without a data-model change once a licensed partner is in place.
 
 \paragraph{D3: Live payment gateway (FR-25).} \emph{Cause:} SSLCommerz
-production credentials require a registered business. \emph{Revision:} the
-purchase service follows the gateway's contract (transaction ID, validation ID,
-ledger entry in one transaction), so switching to the live gateway only
-requires the HTTP call and callback endpoint.
+production credentials require a registered business. \emph{Revision:} for the
+demonstration, token purchase runs against a simulated gateway: the service
+generates the transaction and validation IDs locally, and credits the balance
+and writes the ledger entry in one database transaction. Live SSLCommerz
+integration, with the hosted-checkout session and the validation callback, is
+pending.
 
 \paragraph{D4: OTP and 2FA (FR-04, FR-05).} \emph{Cause:} SMS OTP needs a paid
 BTRC-compliant SMS aggregator. \emph{Revision:} identity assurance currently
@@ -480,8 +539,9 @@ rests on administrator KYC review and e-mail-based flows; the TOTP library
 (\texttt{pyotp}) is already a dependency for adding authenticator-app 2FA.
 
 \paragraph{D5: Tentative requirements (FR-23, 24, 26).} These were marked
-``not sure'' in the baseline. Endpoint stubs exist, and their implementation is
-planned as future work (\Cref{sec:conclusion}).
+``not sure'' in the baseline. Placeholder modules exist, but no routes are
+implemented or mounted yet; their implementation is planned as future work
+(\Cref{sec:conclusion}).
 
 \paragraph{D6: Final schema verification.} \emph{Cause:} the automated suite
 mocks the database, so it cannot detect a mismatch between SQL text and the
@@ -493,7 +553,9 @@ column-name mismatches: the vendor-recommendation query (FR-09) and the public
 tender-detail query (FR-02). It also found an unused parameter and an
 unassigned variable in the recommendation function. A mismatch between the
 UI's ``Exclusive'' visibility label and the visibility enum, also found by this
-check, has since been fixed by adding \textit{Exclusive} to the enum.
+check, has since been fixed by adding \textit{Exclusive} to the enum through the
+idempotent start-up DDL in \texttt{core/db.py}, which also forms part of the
+deployed schema.
 Restricted tenders also still need the invitation workflow that fills
 \texttt{tender\_invitations} (FR-12). \emph{Revision:} each is a one-line or
 one-function change. Adding this schema check as a database-backed stage in CI

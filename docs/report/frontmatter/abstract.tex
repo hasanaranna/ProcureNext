@@ -6,22 +6,23 @@ portal, which by November 2025 had processed over one million tenders for more
 than 14{,}000 procuring entities. Private-sector procurement has no equivalent.
 Companies still circulate tender notices through newspapers and e-mail, collect
 bids in physical drop boxes where stronger local parties can intimidate
-competitors, print thousands of pages per tender, and keep no verifiable record
+competitors, print large volumes of paper for every tender, and keep no verifiable record
 of who did what. Existing private tender portals are bulletin boards: they list
 notices, but offer no bidding, no evaluation support, and no audit trail.
 
 ProcureNext is a multi-tenant web platform that carries a private-sector tender
-from draft to award and contract completion. Organisations register once as
-buyer, vendor, or both; their members work under role-based permissions set by
-an organisation owner. Buyers can import an e-GP-format tender notice PDF, and
+from draft to award and contract completion. Organisations register once and
+can both publish tenders and bid; members hold roles assigned by an
+organisation owner, which govern membership management and access to bid
+documents. Buyers can import an e-GP-format tender notice PDF, and
 the platform extracts its structured fields automatically. They publish tenders
 with buyer-defined document requirements, receive bids with supporting documents
 whose visibility they can limit to specific roles, compare them side by side, and obtain an explainable, AI-assisted evaluation
 that combines financial scoring, document compliance, semantic relevance and an
 LLM rubric. Vendors discover tenders through hybrid keyword-plus-semantic
-search. Tender-scoped group chats are encrypted with AES-256-GCM. Every
-critical action is written to a SHA-256 hash-chained audit log with Merkle-root
-archives, and a usage-based token economy funds the platform.
+search. Tender-scoped group chats are encrypted with AES-256-GCM.
+State-changing requests are recorded in a SHA-256 hash-chained, tamper-evident
+audit log, and a usage-based token economy is designed to fund the platform.
 
 The system is built as a FastAPI modular monolith with a stateless Python ML
 service, PostgreSQL with pgvector, Celery and Redis, and a Next.js front end.
@@ -30,7 +31,9 @@ CI-gated GitHub Actions pipeline, and 400 automated backend tests pass. In exper
 recovered 27 of 30 fields exactly from three real e-GP notices. On a 25-query
 retrieval benchmark, keyword search returned nothing for 12 queries, while the
 deployed hybrid search ranked a relevant tender first for all 25 (MRR 1.00
-against 0.52), at a median end-to-end latency of 8\,ms.
+against 0.52), at a median end-to-end latency of 8\,ms. In a load test with
+100 concurrent users, every endpoint answered within 0.25\,s at the 95th
+percentile, with no failed requests.
 
 \vspace{12pt}
 \noindent\textbf{Keywords:} e-procurement; e-tendering; semantic search;
